@@ -1,0 +1,11 @@
+# Add under subdirectories.arbora (connectors) and selectors in all three copies.
+repository:
+  url: https://github.com/Knuckles-Team/transit-mobility-mcp.git
+  description: MCP connector for Transit Mobility.
+selectors:
+  agent-connectors:
+    include:
+    - arbora/connectors/transit-mobility-mcp
+  service-codebases:
+    include:
+    - services/transit-mobility-mcp

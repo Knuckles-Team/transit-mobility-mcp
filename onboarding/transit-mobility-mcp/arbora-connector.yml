@@ -1,0 +1,9 @@
+# arbora fleet onboarding entry for one connector.
+{
+  "connector": "transit-mobility-mcp",
+  "server": "transit-mobility-mcp",
+  "transport": "streamable-http",
+  "url": "http://transit-mobility-mcp.apps.svc/mcp",
+  "namespaces": "lazy",
+  "coverage_gate": "ARBORA-FLEET-R060"
+}

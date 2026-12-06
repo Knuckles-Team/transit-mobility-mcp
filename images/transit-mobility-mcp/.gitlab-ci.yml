@@ -1,0 +1,12 @@
+# Build transit-mobility-mcp from its published release and push it to the private registry.
+# IMAGE_TAG is the released package version; keep it in step with ARG VERSION.
+variables:
+  IMAGE_NAME: 'transit-mobility-mcp'
+  IMAGE_TAG: '0.1.0'
+  DOCKER_REGISTRY: 'registry.example.invalid'
+  DOCKER_EXTRA_ARGS: "--build-arg VERSION=0.1.0"
+
+include:
+  project: 'pipelines/ci'
+  file:
+    - 'docker_registry_build_refresh.yml'

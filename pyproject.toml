@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=84.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "transit-mobility-mcp"
+version = "0.1.0"
+description = "MCP connector for operator GBFS bikeshare feeds."
+readme = "README.md"
+requires-python = ">=3.12, <3.15"
+dependencies = ["scion-sdk[mcp]>=0.13.0,<0.14"]
+
+[project.license]
+text = "MIT"
+
+# The SDK serves the declared connector: `transit-mobility-mcp` starts the server.
+[project.scripts]
+transit-mobility-mcp = "scion_sdk.cli:serve"
+
+# The one declared identity: the entry-point name is the fleet name.
+[project.entry-points."scion_sdk.connector"]
+transit-mobility-mcp = "transit_mobility_mcp:connector"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["transit_mobility_mcp*"]
+
+[tool.setuptools.package-data]
+transit_mobility_mcp = ["prompts/*.json", "skills/**/*", "ontology/**/*"]

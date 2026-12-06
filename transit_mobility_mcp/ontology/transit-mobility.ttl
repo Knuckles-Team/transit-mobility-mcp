@@ -1,0 +1,35 @@
+@prefix : <https://knuckles-team.github.io/ontology/connector/transit-mobility#> .
+@prefix core: <https://knuckles-team.github.io/ontology/core#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# transit-mobility-mcp ontology — this connector's OWN admin/lifecycle record.
+# It does NOT redeclare the geospatial domain classes: this connector declares
+# NO ingest stream at all. The GBFS feeds it reads describe bikeshare stations,
+# a data shape the medulla geospatial-v1 vocabulary (geospatial-v1.ttl,
+# MEDULLA-GEOSPATIAL-R001) declares no class for — the honest gap of
+# CONN-TRANSIT-MOBILITY-MCP-R002 — so there is no domain class to roll up
+# onto and none is declared here. See the binding contracts: medulla
+# specs/geospatial-world-model/contracts/connector-geospatial-mapping.md and
+# scion-sdk specs/scion-source-ingest/contracts/geospatial-live-feed.md.
+#
+# Ethics boundary (mirrors the source project's line): this connector models
+# STATION INFRASTRUCTURE only — no stream maps onto a person class and no
+# record names a natural person as its subject; the feeds carry no rider data
+# (CONN-TRANSIT-MOBILITY-MCP-R004).
+
+:TransitSyncRun a owl:Class ;
+    rdfs:subClassOf core:Event ;
+    rdfs:label "Transit Sync Run" ;
+    rdfs:comment "One bounded sweep of an allowlisted GBFS bikeshare feed: a durable record of the ask and its checkpoint, not the ingested data itself." .
+
+:syncsSystem a owl:ObjectProperty ;
+    rdfs:label "syncs system" ;
+    rdfs:comment "Links a TransitSyncRun to the GBFS system it swept (e.g. ambici, bicimad, oslo-bysykkel)." ;
+    rdfs:domain :TransitSyncRun ;
+    rdfs:range xsd:string .
+
+<https://knuckles-team.github.io/ontology/connector/transit-mobility> a owl:Ontology ;
+    rdfs:label "Transit Mobility Connector Ontology" ;
+    rdfs:comment "transit-mobility-mcp's own sync-lifecycle bookkeeping. The connector declares no ingest stream (the geospatial-v1 vocabulary declares no class for bikeshare stations), so this ontology models only this connector's own admin state, not a second copy of any domain." .
