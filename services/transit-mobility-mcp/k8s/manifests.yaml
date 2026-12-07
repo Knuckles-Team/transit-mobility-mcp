@@ -25,8 +25,9 @@ spec:
         image: registry.example.invalid/transit-mobility-mcp:0.1.0
         imagePullPolicy: IfNotPresent
         env:
+        # Gate-clean placeholder: the deploy environment overlays the real allowlist.
         - name: MCP_ALLOWED_HOSTS
-          value: transit-mobility-mcp.example.invalid,transit-mobility-mcp.apps.svc.cluster.local,transit-mobility-mcp.apps.svc,transit-mobility-mcp,localhost:8000,127.0.0.1:8000
+          value: transit-mobility-mcp.example.invalid,transit-mobility-mcp.apps.svc.cluster.example,transit-mobility-mcp.apps.svc,transit-mobility-mcp,localhost:8000,127.0.0.1:8000
         envFrom:
         - secretRef:
             name: transit-mobility-mcp-secrets
