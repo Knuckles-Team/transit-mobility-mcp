@@ -29,7 +29,7 @@ decision lands, ingestion rides the SDK source lifecycle
 
 ## Cross-repo seams
 
-- Binds the medulla contract `specs/geospatial-world-model/contracts/connector-geospatial-mapping.md` (MEDULLA-GEOSPATIAL-R001 vocabulary, MEDULLA-GEOSPATIAL-R002 shapes): the connector declares no stream because the vocabulary declares no class for bikeshare stations; it never forces a mapping and never re-declares a domain class.
+- Binds the medulla contract `specs/geospatial-world-model/contracts/connector-geospatial-mapping.md` (MEDULLA-GEOSPATIAL-R001 vocabulary, MEDULLA-GEOSPATIAL-R002 shapes): the connector declares no stream because the vocabulary declares no class for bikeshare stations; it never forces a mapping and never redeclares a domain class.
 - Binds the scion-sdk contract `specs/scion-source-ingest/contracts/geospatial-live-feed.md` (SCION-SOURCE-INGEST-R018/R018.1): the resolver boundary `resolve_ontology_class` (the twenty classes, every other hint refused) is the reason the gap is honest; the ethics line (no person class, no natural-person subject) is stated in the prompts, the skill and this spec.
 
 ## Scope

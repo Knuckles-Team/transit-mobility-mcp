@@ -276,7 +276,7 @@ def test_the_ontology_declares_only_sync_bookkeeping() -> None:
         ":BikeshareStation a",
         ":Person a",
     ):
-        assert domain_class not in body, f"the connector re-declares {domain_class}"
+        assert domain_class not in body, f"the connector redeclares {domain_class}"
 
 
 # spec: CONN-TRANSIT-MOBILITY-MCP-R004
