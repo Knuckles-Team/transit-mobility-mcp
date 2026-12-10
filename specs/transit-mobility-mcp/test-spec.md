@@ -1,0 +1,27 @@
+# CONN-TRANSIT-MOBILITY-MCP — Test specification
+
+| Test ID | Requirement | Proving test |
+|---|---|---|
+| T-001 | `CONN-TRANSIT-MOBILITY-MCP-R001` | `tests/test_api_client.py::test_station_information_reads_its_document` |
+| T-002 | `CONN-TRANSIT-MOBILITY-MCP-R001` | `tests/test_api_client.py::test_station_status_reads_its_document` |
+| T-003 | `CONN-TRANSIT-MOBILITY-MCP-R001` | `tests/test_api_client.py::test_a_system_url_outside_the_allowlist_refuses` |
+| T-004 | `CONN-TRANSIT-MOBILITY-MCP-R001` | `tests/test_api_client.py::test_a_discovered_feed_url_outside_the_allowlist_refuses` |
+| T-005 | `CONN-TRANSIT-MOBILITY-MCP-R001` | `tests/test_api_client.py::test_a_relative_feed_url_resolves_against_the_system` |
+| T-006 | `CONN-TRANSIT-MOBILITY-MCP-R002` | `tests/test_api_client.py::test_the_declared_sources_are_empty` |
+| T-007 | `CONN-TRANSIT-MOBILITY-MCP-R002` | `tests/test_api_client.py::test_the_source_module_cites_the_resolver_boundary` |
+| T-008 | `CONN-TRANSIT-MOBILITY-MCP-R002` | `tests/test_api_client.py::test_the_systems_catalog_is_the_declared_resource` |
+| T-009 | `CONN-TRANSIT-MOBILITY-MCP-R003` | `tests/test_api_client.py::test_the_ontology_declares_only_sync_bookkeeping` |
+| T-010 | `CONN-TRANSIT-MOBILITY-MCP-R004` | `tests/test_api_client.py::test_the_connector_never_tracks_a_person` |
+
+## Failure modes
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `CONN-TRANSIT-MOBILITY-MCP-R001` | `CONN-TRANSIT-MOBILITY-MCP-R001` (system URL and feed host guards refuse; the feed path guard has no bound test) | n/a: the missing-feed refusal is code only and has no bound test | n/a: each call is a stateless read | `CONN-TRANSIT-MOBILITY-MCP-R001` (a failed second read returns no partial result) | `CONN-TRANSIT-MOBILITY-MCP-R001` (reads are idempotent) | n/a: the SDK HTTP client owns timeouts | `CONN-TRANSIT-MOBILITY-MCP-R001` (the allowlist bounds every fetch) | n/a: no stored state to migrate |
+| `CONN-TRANSIT-MOBILITY-MCP-R002` | n/a: the source list takes no input | n/a: the declaration is static data | n/a: the declaration is immutable | n/a: no I/O | n/a: the declaration is static | n/a: no I/O | `CONN-TRANSIT-MOBILITY-MCP-R004` (no person class declared) | `CONN-TRANSIT-MOBILITY-MCP-R002` (a later vocabulary decision adds a source) |
+| `CONN-TRANSIT-MOBILITY-MCP-R003` | n/a: the ontology takes no input | n/a: the file ships in the package | n/a: the file is immutable | n/a: no I/O | n/a: static file | n/a: no I/O | n/a: no credential in the ontology | `CONN-TRANSIT-MOBILITY-MCP-R002` (a later vocabulary decision adds a class) |
+| `CONN-TRANSIT-MOBILITY-MCP-R004` | `CONN-TRANSIT-MOBILITY-MCP-R004` (a person-naming declaration is refused by its test) | n/a: no runtime dependency | n/a: static declarations | n/a: no I/O | n/a: static declarations | n/a: no I/O | `CONN-TRANSIT-MOBILITY-MCP-R004` (the boundary is the rule) | n/a: no stored state to migrate |
+
+SDK-generated behavior tests (fleet name, content, ontology, source, startup,
+version) run from the SDK pytest plugin in any environment that installs it;
+this repository copies none of them.

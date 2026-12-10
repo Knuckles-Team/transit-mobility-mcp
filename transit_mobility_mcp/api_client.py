@@ -1,0 +1,300 @@
+"""The GBFS bikeshare-feed operations. The SDK serves one MCP tool per public method.
+
+Operator GBFS feeds report bikeshare station information (the fixed docks:
+id, name, position, capacity) and station status (live bike and dock
+availability). The connector reads the two feed operations the
+gods-eye-view GBFS reader uses — station_information and station_status —
+discovered through each allowlisted system's ``gbfs.json`` and parsed with
+the same tolerance for provider field-name variations (station_id vs id,
+lat vs latitude, GBFS v3 localized names, PBSC's geofenced_capacity).
+
+The feeds are public documents: read-only, no authentication, no write
+path. A ``system_url`` outside the allowlist never reaches the HTTP client,
+and a feed URL the discovery document names is fetched only when its host
+and path pass the same guards. The connector declares no ingest source:
+the geospatial-v1 vocabulary declares no class for bikeshare stations
+(CONN-TRANSIT-MOBILITY-MCP-R002).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Any
+from urllib.parse import urljoin
+
+from .systems import DISCOVERY_PATH, allowed_feed_url, system_or_refuse
+
+
+def _first_present(*values: Any) -> Any:
+    """The first value that is not None — the GBFS ``??`` chain."""
+    for value in values:
+        if value is not None:
+            return value
+    return None
+
+
+def _normalize_gbfs_bool(value: Any, fallback: bool = True) -> bool:
+    """Coerce a GBFS boolean field: some feeds send 0/1 or yes/no text."""
+    if value is None:
+        return fallback
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "yes"):
+            return True
+        if text in ("false", "no"):
+            return False
+        try:
+            return float(text) != 0
+        except ValueError:
+            return fallback
+    return fallback
+
+
+def _to_non_negative_integer(value: Any) -> int | None:
+    """A non-negative integer, or None when the feed's value is not one."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    elif isinstance(value, str):
+        try:
+            number = float(value.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    if not math.isfinite(number) or number < 0:
+        return None
+    return round(number)
+
+
+def _coordinate_number(value: Any) -> float:
+    """A numeric coordinate without treating blank text or other JSON types as zero."""
+    if isinstance(value, bool):
+        return math.nan
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            return float(value.strip())
+        except ValueError:
+            return math.nan
+    return math.nan
+
+
+def _tidy_station_name(text: str) -> str:
+    """JCDecaux contracts prefix names with underscores; an underscore reads as a word break."""
+    return re.sub(r"\s*_+\s*", " ", text).strip()
+
+
+def _station_name(value: Any) -> str:
+    """Legacy text or a GBFS v3 localized string, preferring usable English text."""
+    if isinstance(value, str):
+        return _tidy_station_name(value)
+    if not isinstance(value, list):
+        return ""
+    fallback = ""
+    for translation in value:
+        if not isinstance(translation, dict):
+            continue
+        text = translation.get("text")
+        if not isinstance(text, str):
+            continue
+        text = _tidy_station_name(text)
+        if not text:
+            continue
+        if not fallback:
+            fallback = text
+        language = translation.get("language")
+        if isinstance(language, str) and re.match(
+            r"^en(?:-|$)", language.strip(), re.IGNORECASE
+        ):
+            return text
+    return fallback
+
+
+def _extract_stations_array(payload: Any) -> list[Any]:
+    """The stations array of a GBFS payload, across the shapes feeds use."""
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if isinstance(data, dict) and isinstance(data.get("stations"), list):
+        return data["stations"]
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for value in data.values():
+            if isinstance(value, dict) and isinstance(value.get("stations"), list):
+                return value["stations"]
+    return []
+
+
+def _dock_capacity(raw: dict[str, Any]) -> int | None:
+    """The docks a station physically has.
+
+    PBSC adds the bikes a station accepts in its geofenced area to capacity
+    and reports that part as ``geofenced_capacity``; without the extension,
+    or when it would exceed the total, capacity is read as given.
+    """
+    capacity = _to_non_negative_integer(raw.get("capacity"))
+    geofenced = _to_non_negative_integer(raw.get("geofenced_capacity"))
+    if capacity is None or geofenced is None or geofenced > capacity:
+        return capacity
+    return capacity - geofenced
+
+
+def _parse_station_information(payload: Any) -> list[dict[str, Any]]:
+    """The station catalog as readable records; stations with invalid positions are skipped."""
+    stations: list[dict[str, Any]] = []
+    for raw in _extract_stations_array(payload):
+        if not isinstance(raw, dict):
+            continue
+        raw_id = _first_present(raw.get("station_id"), raw.get("id"))
+        station_id = "" if raw_id is None else str(raw_id).strip()
+        lat = _coordinate_number(_first_present(raw.get("lat"), raw.get("latitude")))
+        lon = _coordinate_number(_first_present(raw.get("lon"), raw.get("longitude")))
+        if not station_id or not math.isfinite(lat) or not math.isfinite(lon):
+            continue
+        if abs(lat) > 90 or abs(lon) > 180:
+            continue
+        stations.append(
+            {
+                "station_id": station_id,
+                "name": _station_name(raw.get("name"))
+                or _station_name(raw.get("short_name")),
+                "lat": lat,
+                "lon": lon,
+                "capacity": _dock_capacity(raw),
+                "is_installed": _normalize_gbfs_bool(raw.get("is_installed")),
+                "is_renting": _normalize_gbfs_bool(raw.get("is_renting")),
+                "is_returning": _normalize_gbfs_bool(raw.get("is_returning")),
+            }
+        )
+    return stations
+
+
+def _parse_station_status(payload: Any) -> list[dict[str, Any]]:
+    """The live availability as readable records, as the operator reports it."""
+    stations: list[dict[str, Any]] = []
+    for raw in _extract_stations_array(payload):
+        if not isinstance(raw, dict):
+            continue
+        raw_id = _first_present(raw.get("station_id"), raw.get("id"))
+        station_id = "" if raw_id is None else str(raw_id).strip()
+        if not station_id:
+            continue
+        stations.append(
+            {
+                "station_id": station_id,
+                "num_bikes_available": _to_non_negative_integer(
+                    raw.get("num_bikes_available")
+                ),
+                "num_docks_available": _to_non_negative_integer(
+                    raw.get("num_docks_available")
+                ),
+                "is_installed": _normalize_gbfs_bool(raw.get("is_installed")),
+                "is_renting": _normalize_gbfs_bool(raw.get("is_renting")),
+                "is_returning": _normalize_gbfs_bool(raw.get("is_returning")),
+                "last_reported": _to_non_negative_integer(raw.get("last_reported")),
+            }
+        )
+    return stations
+
+
+def _feed_entries(feeds: Any) -> list[dict[str, Any]]:
+    return (
+        [entry for entry in feeds if isinstance(entry, dict)]
+        if isinstance(feeds, list)
+        else []
+    )
+
+
+def _feeds_from_discovery(payload: Any) -> list[dict[str, Any]]:
+    """The feed entries of a ``gbfs.json`` document, preferring the English locale.
+
+    GBFS discovery documents carry their feeds unlocaledd (``data.feeds``)
+    or per locale (``data.en.feeds``); some feeds nest them one level
+    deeper. The tolerant scan mirrors the gods-eye-view GBFS reader.
+    """
+    if not isinstance(payload, dict):
+        return []
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return []
+    direct = _feed_entries(data.get("feeds"))
+    if direct:
+        return direct
+    english = data.get("en")
+    if isinstance(english, dict):
+        locale_feeds = _feed_entries(english.get("feeds"))
+        if locale_feeds:
+            return locale_feeds
+    for value in data.values():
+        if isinstance(value, dict):
+            locale_feeds = _feed_entries(value.get("feeds"))
+            if locale_feeds:
+                return locale_feeds
+    return []
+
+
+def _discovery_feed_url(payload: Any, feed_name: str) -> str:
+    """The URL the discovery document names for one feed, or a typed refusal."""
+    for entry in _feeds_from_discovery(payload):
+        if entry.get("name") == feed_name:
+            url = entry.get("url")
+            if isinstance(url, str) and url.strip():
+                return url.strip()
+    raise ValueError(f"the system's gbfs.json names no {feed_name} feed")
+
+
+class Api:
+    """One method per GBFS bikeshare-feed operation."""
+
+    def __init__(self, http: Any) -> None:
+        self._http = http
+
+    def _read_feed(self, system_url: str, feed_name: str) -> dict[str, Any]:
+        """Discover the system's feed URL and read the feed document."""
+        system = system_or_refuse(system_url)
+        discovery_url = system.system_url + DISCOVERY_PATH
+        discovery = self._http.get(discovery_url).json()
+        feed_url = _discovery_feed_url(discovery, feed_name)
+        feed_url = allowed_feed_url(urljoin(discovery_url, feed_url))
+        document = self._http.get(feed_url).json()
+        return document if isinstance(document, dict) else {}
+
+    def get_station_information(self, system_url: str) -> dict[str, Any]:
+        """GET <system_url>/gbfs.json then the station_information feed: read one system's station catalog.
+
+        `system_url` names an allowlisted GBFS system (the connector's
+        systems catalog resource lists them); a URL outside the allowlist
+        refuses. The stations carry their ids, names, positions and dock
+        capacities as the operator publishes them. Read-only: the feed is a
+        public document.
+        """
+        document = self._read_feed(system_url, "station_information")
+        return {
+            "system_url": system_url,
+            "last_updated": document.get("last_updated"),
+            "ttl": document.get("ttl"),
+            "stations": _parse_station_information(document),
+        }
+
+    def get_station_status(self, system_url: str) -> dict[str, Any]:
+        """GET <system_url>/gbfs.json then the station_status feed: read one system's live availability.
+
+        `system_url` names an allowlisted GBFS system; a URL outside the
+        allowlist refuses. Each station reports the bikes and docks
+        available and the operator's own operational flags, as the feed
+        states them. Read-only: the feed is a public document.
+        """
+        document = self._read_feed(system_url, "station_status")
+        return {
+            "system_url": system_url,
+            "last_updated": document.get("last_updated"),
+            "ttl": document.get("ttl"),
+            "stations": _parse_station_status(document),
+        }
