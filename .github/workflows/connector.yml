@@ -59,6 +59,7 @@ jobs:
       id-token: write
     uses: Knuckles-Team/pipelines/.github/workflows/connector_pipeline.yml@main
     with:
+      pages-content-source: pages
       release_repair: ${{ inputs.release_repair || false }}
       release_source_sha: ${{ inputs.release_source_sha || '' }}
       release_source_epoch: ${{ inputs.release_source_epoch || '' }}
