@@ -1,57 +1,81 @@
-# CONN-TRANSIT-MOBILITY-MCP — Plan
+# CONN-TRANSIT-MOBILITY-MCP — Implementation plan
 
-## Architecture
+Governing spec: [spec.md](spec.md). Rows: [requirements.md](requirements.md).
+Component: Connector
+Code: ../../transit_mobility_mcp/api_client.py ../../transit_mobility_mcp/systems.py ../../transit_mobility_mcp/resources.py ../../transit_mobility_mcp/connector_sources.py ../../tests/
 
-`transit_mobility_mcp/systems.py` holds the allowlisted-systems table — the
-one place a system URL enters the surface — with the host and path guards a
-discovered feed URL must pass. `transit_mobility_mcp/api_client.py` holds one
-method per GBFS feed operation: discover through the system's `gbfs.json`,
-guard the discovered URL, read the feed, parse it with the tolerance the
-gods-eye-view GBFS reader uses. `transit_mobility_mcp/resources.py` serves
-the read-only systems catalog as the `connector://systems` MCP resource.
-`transit_mobility_mcp/auth.py` builds the client from SDK components
-(`NoAuth` — the feeds are public documents). The SDK `Connector` and `run`
-entry serve one tool per method, the prompts, skills, ontology resources and
-the (empty) source declaration.
+## Summary
 
-## Interfaces
+The connector serves two read-only tools over the allowlisted operator bikeshare feeds. Each tool discovers a feed through the system's discovery document and parses the station document. The live caller is a fleet agent reaching the server through arbora. The runtime owner is `scion-sdk`, whose `Connector` and `client_factory` this package reuses. The connector declares no ingest source, because the geospatial vocabulary has no bikeshare station class (CONN-TRANSIT-MOBILITY-MCP-R002).
 
-Entry point `scion_sdk.connector`: `transit-mobility-mcp = "transit_mobility_mcp:connector"`.
-Settings: `TRANSIT_MOBILITY_BASE_URL` (the client's anchor; every request
-names an allowlisted absolute URL). Tools:
-`transit_mobility_get_station_information`,
-`transit_mobility_get_station_status`. Resource: `connector://systems`.
-Sources: none (the honest gap of R002).
+## Technical Context
 
-## Reuse
+- **Language/Version**: Python 3.12–3.14
+- **Primary Dependencies**: `scion-sdk`, and the SDK HTTP client
+- **Storage**: N/A; the connector stores nothing and each call is stateless
+- **Testing**: pytest with a mocked HTTP client; the SDK pytest plugin for generated behavior tests
+- **Target Platform**: Linux containers built by the fleet pipeline
+- **Project Type**: connector (MCP server)
+- **Performance Goals**: two HTTP reads per tool call; no retained state
+- **Constraints**: public documents only; every fetched URL passes the allowlist guards
+- **Scale/Scope**: two served tools, one resource, three allowlisted systems
 
-Auth, TLS, delegation and retries: `scion_sdk.auth.client_factory`. The GBFS
-parse tolerance and the host/path guards: the gods-eye-view GBFS reader
-(`src/sources/gbfsStations.js`, `src/data/gbfsSource.js`), mirrored here.
-The geospatial vocabulary and its resolver boundary: medulla geospatial-v1
-(MEDULLA-GEOSPATIAL-R001) and `scion_sdk.geospatial.resolve_ontology_class`
-(SCION-SOURCE-INGEST-R018). The source lifecycle a future mapping would
-ride: SCION-SOURCE-INGEST-R001.
+## Constitution Check
 
-## Decisions
+- One owner per concept: pass. The connector owns the feed reads and the allowlist; the vocabulary belongs to medulla and the runtime to `scion-sdk`.
+- Connectors depend on the SDK only: pass. The package imports `scion_sdk` and the standard library.
+- No ratchets: pass. The rows add no suppression.
 
-- Discovery, not hardcoded feed URLs: each tool reads the system's
-  `gbfs.json` and resolves the feed URL from it, so a system that moves its
-  feeds keeps working; the discovered URL still passes the host and path
-  guards before the client fetches it.
-- The allowlisted-systems table is the parameter guard: an exact-match
-  lookup refuses every URL outside the three landed systems, and the
-  discovered-URL guards (https, allowlisted host, station-feed path) are the
-  second layer — stricter than a character-set regex because the systems
-  are known, keyless and few.
-- The honest gap instead of a forced mapping: the vocabulary declares no
-  class for bikeshare stations (`:GroundStation` is a space-object ground
-  site), so `SOURCES` stays empty and the feeds are served as read tools;
-  the declared data resource is the read-only systems catalog, which is the
-  surface standard's second resource path.
-- One tool per feed operation, not one tool per system: the system is a
-  parameter of the two public feed operations (never a dispatch tool).
-- Bookkeeping-only ontology: the connector declares `TransitSyncRun`, never
-  a domain class (the medulla mapping contract).
-- No retention code: the window fact is governed engine-side (R005).
-- Public documents need no token: `NoAuth`, no secret in source or config.
+## Project Structure
+
+```text
+transit_mobility_mcp/__init__.py          existing  Connector declaration
+transit_mobility_mcp/api_client.py        existing  Api: two feed reads and the tolerant parsers
+transit_mobility_mcp/systems.py           existing  allowlisted systems table and URL guards
+transit_mobility_mcp/resources.py         existing  connector://systems resource
+transit_mobility_mcp/auth.py              existing  client factory with no outbound auth
+transit_mobility_mcp/connector_contracts.py existing tool-use contracts and typed refusals
+transit_mobility_mcp/connector_sources.py existing  empty source declaration
+transit_mobility_mcp/ontology/            existing  sync bookkeeping ontology
+transit_mobility_mcp/prompts/             existing  packaged prompts
+transit_mobility_mcp/skills/              existing  packaged skills
+tests/test_api_client.py                  existing  offline connector tests
+```
+
+## Phase 0: Research
+
+No unknowns remain. [research.md](research.md) grounds each row in code and records the decisions.
+
+## Phase 1: Design
+
+- **Owner:** transit-mobility-mcp owns every row; `scion-sdk` owns serving and the source lifecycle.
+- **Cohesion:** the API client reads and parses; `systems.py` alone decides which URLs are allowed.
+- **Dependency direction:** the package depends on `scion-sdk` only; nothing depends on it.
+- **Interface depth:** None. The SDK serves one tool per `Api` method.
+- **Special cases:** a missing feed in discovery refuses; a feed URL off the allowlist refuses.
+- **State:** none. Each call discovers and reads afresh.
+- **Environment:** Python 3.12–3.14; tests mock the HTTP client.
+
+## Phase 2: Task approach
+
+`tasks.md` holds one task line per requirement row. The allowlist guards come before the tools that call them.
+
+## Complexity Tracking
+
+None. The constitution check passed; no row adds a suppression or an exception.
+
+## Build contract
+
+The repository pre-commit hooks apply: ruff, `connector-standard`, `secrets`, `spec` and the fast tests. The offline suite has no live-network dependency, and each row has a bound test that runs.
+
+## Production caller chain
+
+1. A fleet agent reaches the `transit-mobility-mcp` server through arbora over MCP.
+2. The `Connector` in `transit_mobility_mcp/__init__.py` serves one tool per `Api` method and the systems resource.
+3. The tool calls `Api._read_feed`, which checks the allowlist, discovers the feed and reads it.
+4. The effect boundary is the read-only feed response.
+
+## Cross-repo seams
+
+- `MEDULLA-GEOSPATIAL-R001`: the vocabulary has no bikeshare station class, so the connector declares no stream.
+- `SCION-SOURCE-INGEST-R018`: the live-feed convention refuses a class hint outside the vocabulary.

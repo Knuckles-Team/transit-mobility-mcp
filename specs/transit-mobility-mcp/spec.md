@@ -30,7 +30,7 @@ decision lands, ingestion rides the SDK source lifecycle
 ## Cross-repo seams
 
 - Binds the medulla contract `specs/geospatial-world-model/contracts/connector-geospatial-mapping.md` (MEDULLA-GEOSPATIAL-R001 vocabulary, MEDULLA-GEOSPATIAL-R002 shapes): the connector declares no stream because the vocabulary declares no class for bikeshare stations; it never forces a mapping and never redeclares a domain class.
-- Binds the scion-sdk contract `specs/scion-source-ingest/contracts/geospatial-live-feed.md` (SCION-SOURCE-INGEST-R018/R018.1): the resolver boundary `resolve_ontology_class` (the twenty classes, every other hint refused) is the reason the gap is honest; the ethics line (no person class, no natural-person subject) is stated in the prompts, the skill and this spec.
+- Binds the scion-sdk contract `specs/scion-source-ingest/contracts/geospatial-live-feed.md` (SCION-SOURCE-INGEST-R018/R018.1): the convention admits only classes the vocabulary declares, which is the reason the gap is honest; the ethics line (no person class, no natural-person subject) is stated in the prompts, the skill and this spec.
 
 ## Scope
 
@@ -50,3 +50,47 @@ would map onto is owned by medulla (MEDULLA-GEOSPATIAL); the adapter family
 convention is owned by scion-sdk (SCION-SOURCE-INGEST-R018). This spec owns
 this connector's behavior against those contracts, including the honest gap
 they leave open.
+
+## User Scenarios & Testing
+
+### User Story 1 - Read a bikeshare system (Priority: P1)
+
+An operator reads the station catalog and the live availability of one allowlisted bikeshare system.
+
+**Acceptance Scenarios**:
+
+1. **Given** an allowlisted system URL, **When** the station information tool runs, **Then** the reply carries the stations with ids, names, positions and capacities.
+2. **Given** an allowlisted system URL, **When** the station status tool runs, **Then** the reply carries bikes and docks available per station.
+3. **Given** a system URL outside the allowlist, **When** either tool runs, **Then** the call refuses and no request leaves the connector.
+
+### User Story 2 - Discover what the connector reads (Priority: P2)
+
+A caller lists the allowlisted systems and sees that no ingest source exists yet.
+
+**Acceptance Scenarios**:
+
+1. **Given** the served connector, **When** a caller reads `connector://systems`, **Then** the reply lists each system with its operator, licence and credit.
+2. **Given** the declared sources, **When** the SDK loads them, **Then** the list is empty.
+
+### User Story 3 - Stations, never people (Priority: P2)
+
+A steward checks that the surface models infrastructure only.
+
+**Acceptance Scenarios**:
+
+1. **Given** the connector declarations, **When** the steward inspects them, **Then** no stream, field or class names a person.
+
+### Edge Cases
+
+- A discovery document that names no feed of the requested kind refuses with a clear message.
+- A discovered feed URL on a host outside the allowlist refuses before any fetch.
+- A discovered feed path that names no station feed refuses before any fetch.
+- A relative feed URL resolves against the system discovery URL, then passes the same guards.
+- A station with a missing id or an invalid position is skipped from the catalog, not returned.
+- A feed document that is not a JSON object yields an empty station list.
+
+## Assumptions
+
+- The operator feeds stay public documents that need no credential.
+- The geospatial vocabulary declares no bikeshare station class until medulla decides one.
+- The `scion-sdk` runtime owns serving, transport, retries and the source lifecycle.
