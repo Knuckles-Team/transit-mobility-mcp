@@ -68,7 +68,7 @@ keep that path and test name in sync when changing the starter operations.
 - Validate environment and TLS settings before provider calls.
 - Mock external provider calls in tests; never use live credentials in a local gate.
 - Keep `transit_mobility_mcp/skills/` package data intact when adding skills.
-- Documentation lives under `pages/` and is published by the shared Pages
+- Documentation lives under `docs/` and is published by the shared Pages
   workflow; source status records live under `specs/`.
 - The scaffold leaves `shared_theme_enabled: false` because the shared Pages
   workflow requires canonical theme outputs in the content tree. If this
