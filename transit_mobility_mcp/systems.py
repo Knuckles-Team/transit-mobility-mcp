@@ -15,6 +15,8 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from scion_sdk.exceptions import RefusalError
+
 #: The discovery document every allowlisted system serves at <system_url>/gbfs.json.
 DISCOVERY_PATH = "/gbfs.json"
 
@@ -78,7 +80,10 @@ def system_or_refuse(system_url: str) -> System:
     """The allowlisted system a ``system_url`` names, or a typed refusal."""
     system = SYSTEMS_BY_URL.get(system_url)
     if system is None:
-        raise ValueError(f"system_url {system_url!r} is not an allowlisted GBFS system")
+        raise RefusalError(
+            "UNKNOWN_SYSTEM",
+            f"system_url {system_url!r} is not an allowlisted GBFS system",
+        )
     return system
 
 
@@ -91,7 +96,13 @@ def allowed_feed_url(feed_url: str) -> str:
     """
     parts = urlsplit(feed_url)
     if parts.scheme != "https" or (parts.hostname or "") not in ALLOWED_HOSTS:
-        raise ValueError(f"feed URL {feed_url!r} is outside the GBFS host allowlist")
+        raise RefusalError(
+            "FEED_OUTSIDE_ALLOWLIST",
+            f"feed URL {feed_url!r} is outside the GBFS host allowlist",
+        )
     if not _FEED_PATH.search(parts.path):
-        raise ValueError(f"feed URL {feed_url!r} does not name a station feed path")
+        raise RefusalError(
+            "FEED_OUTSIDE_ALLOWLIST",
+            f"feed URL {feed_url!r} does not name a station feed path",
+        )
     return feed_url
