@@ -52,7 +52,7 @@ Governing spec: [spec.md](spec.md). Plan: [plan.md](plan.md).
 
 - D-1: Reads are idempotent and keep no state, so a caller may retry.
 - D-2: A discovery document without the requested feed raises a plain `ValueError`; the contract declares no code for it.
-- D-3: The typed codes live in the surface contract (`transit_mobility_mcp/connector_contracts.py:30`). The wire carries -32602 `Invalid params` with the `ValueError` text. Mapping codes onto errors belongs to scion-sdk.
+- D-3: The typed codes live in the surface contract (`transit_mobility_mcp/connector_contracts.py:30`). The wire carries -32602 `Invalid params` with the `ValueError` text. Mapping codes onto errors belongs to scion-sdk. (Superseded by CONN-TRANSIT-MOBILITY-MCP-R005: SDK 0.16 ships `RefusalError`, so the declared `UNKNOWN_SYSTEM` and `FEED_OUTSIDE_ALLOWLIST` refusals now ride the typed-refusal exception and carry their codes. The code-less missing-feed refusal of A-5/D-2 stays a plain `ValueError`.)
 - D-4: The cross-repo rows stay cited as written. The `contract-coverage` gate and the cross-repo index check them once the index is available.
 - D-5: The two guards without a bound test stay in `CONN-TRANSIT-MOBILITY-MCP-R001`. The failure-mode cells say so instead of claiming test coverage.
 - D-6: The contract file lives in the package, outside `specs/`. This spec records the missing `FEED_OUTSIDE_ALLOWLIST` entry on the station information tool and leaves the code unchanged.

@@ -9,6 +9,7 @@ from typing import Any
 from unittest.mock import MagicMock, call
 
 import pytest
+from scion_sdk.exceptions import RefusalError
 
 from transit_mobility_mcp.api_client import Api
 from transit_mobility_mcp.connector_contracts import LOCATIONS
@@ -187,8 +188,9 @@ def test_station_status_reads_its_document() -> None:
 )
 def test_a_system_url_outside_the_allowlist_refuses(system_url: str) -> None:
     http = MagicMock()
-    with pytest.raises(ValueError):
+    with pytest.raises(RefusalError) as caught:
         Api(http).get_station_status(system_url)
+    assert caught.value.reason == "UNKNOWN_SYSTEM"
     http.get.assert_not_called()
 
 
@@ -202,8 +204,9 @@ def test_a_discovered_feed_url_outside_the_allowlist_refuses() -> None:
     )
     http.get.return_value = _response(discovery)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(RefusalError) as caught:
         Api(http).get_station_status(AMBICI)
+    assert caught.value.reason == "FEED_OUTSIDE_ALLOWLIST"
 
     assert http.get.call_count == 1
 
