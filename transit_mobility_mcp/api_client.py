@@ -372,6 +372,16 @@ def _expect_rows(document: Any) -> list[dict[str, Any]]:
     return document
 
 
+def _expect_object(document: Any, what: str) -> dict[str, Any]:
+    """A GBFS document object, or a refusal naming the shape."""
+    if not isinstance(document, dict):
+        raise RefusalError(
+            "UPSTREAM_UNAVAILABLE",
+            f"the {what} is a {type(document).__name__}, not a JSON object",
+        )
+    return document
+
+
 def _count_window_start(raw: dict[str, Any], zone: ZoneInfo) -> str | None:
     """The ISO start, with its offset, of one 15-minute count window, or None when the row names none."""
     try:
@@ -469,11 +479,12 @@ class Api:
         """Discover the system's feed URL and read the feed document."""
         system = system_or_refuse(system_url)
         discovery_url = system.system_url + DISCOVERY_PATH
-        discovery = self._http.get(discovery_url).json()
+        discovery = _expect_object(
+            _get_json(self._http, discovery_url), "discovery document"
+        )
         feed_url = _discovery_feed_url(discovery, feed_name)
         feed_url = allowed_feed_url(urljoin(discovery_url, feed_url))
-        document = self._http.get(feed_url).json()
-        return document if isinstance(document, dict) else {}
+        return _expect_object(_get_json(self._http, feed_url), "feed document")
 
     def get_station_information(self, system_url: str) -> dict[str, Any]:
         """GET <system_url>/gbfs.json then the station_information feed: read one system's station catalog.

@@ -31,6 +31,11 @@ CONTRACTS = (
                         "UNKNOWN_SYSTEM",
                         "the system URL is outside the allowlisted GBFS systems",
                     ),
+                    Refusal(
+                        "UPSTREAM_UNAVAILABLE",
+                        "the feed host answered an error status or a body that is not a JSON object",
+                    ),
+                    Refusal("RATE_LIMITED", "the feed host throttled the request"),
                 ),
             ),
             ToolStep(
@@ -42,6 +47,11 @@ CONTRACTS = (
                         "UNKNOWN_SYSTEM",
                         "the system URL is outside the allowlisted GBFS systems",
                     ),
+                    Refusal(
+                        "UPSTREAM_UNAVAILABLE",
+                        "the feed host answered an error status or a body that is not a JSON object",
+                    ),
+                    Refusal("RATE_LIMITED", "the feed host throttled the request"),
                     Refusal(
                         "FEED_OUTSIDE_ALLOWLIST",
                         "the discovered feed URL is outside the GBFS host allowlist or names no station feed path",

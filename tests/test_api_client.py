@@ -698,3 +698,31 @@ def test_a_transport_failure_refuses_with_its_typed_code() -> None:
     with pytest.raises(RefusalError) as caught:
         Api(http).planned_road_projects(PROJECTS_URL, "SUFFOLK")
     assert caught.value.reason == "TIMEOUT"
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R001
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R001")
+@pytest.mark.parametrize(
+    ("discovery", "feed", "reason", "named"),
+    [
+        (_response({}, 503), None, "UPSTREAM_UNAVAILABLE", "HTTP 503"),
+        (_response({}, 429), None, "RATE_LIMITED", "HTTP 429"),
+        (_response([]), None, "UPSTREAM_UNAVAILABLE", "discovery document is a list"),
+        (_response(DISCOVERY), _response({}, 404), "UPSTREAM_UNAVAILABLE", "HTTP 404"),
+        (
+            _response(DISCOVERY),
+            _response(["x"]),
+            "UPSTREAM_UNAVAILABLE",
+            "feed document is a list",
+        ),
+    ],
+)
+def test_a_bad_station_feed_reply_refuses_instead_of_an_empty_feed(
+    discovery: Any, feed: Any, reason: str, named: str
+) -> None:
+    http = MagicMock()
+    http.get.side_effect = [discovery] + ([feed] if feed else [])
+    with pytest.raises(RefusalError) as caught:
+        Api(http).get_station_status(AMBICI)
+    assert caught.value.reason == reason
+    assert named in str(caught.value)
