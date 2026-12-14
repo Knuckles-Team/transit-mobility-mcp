@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import functools
 import importlib
 import json
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, call
 
+import httpx
 import pytest
 from scion_sdk.exceptions import RefusalError
 
@@ -94,8 +96,9 @@ STATUS_DOCUMENT = {
 }
 
 
-def _response(payload: Any) -> MagicMock:
+def _response(payload: Any, status_code: int = 200) -> MagicMock:
     response = MagicMock()
+    response.status_code = status_code
     response.json.return_value = payload
     return response
 
@@ -592,3 +595,106 @@ def test_a_capped_read_says_it_is_truncated() -> None:
     http = MagicMock()
     http.get.return_value = _response(TRAFFIC_ROWS[:2] + TRAFFIC_ROWS[:1])
     assert Api(http).traffic_counts(TRAFFIC_URL, "55135", limit=2)["truncated"] is True
+
+
+def _real_client(monkeypatch: pytest.MonkeyPatch, handler: Any) -> Api:
+    """The connector's own client factory over an httpx MockTransport."""
+    from scion_sdk.auth import declare
+
+    from transit_mobility_mcp import auth
+
+    monkeypatch.setenv("TRANSIT_MOBILITY_BASE_URL", "https://data.cityofnewyork.us")
+    monkeypatch.setattr(
+        declare,
+        "open_client",
+        functools.partial(declare.open_client, transport=httpx.MockTransport(handler)),
+    )
+    auth._http.close()
+    return auth.get_client()
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+def test_the_sdk_client_does_not_raise_on_an_error_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api = _real_client(
+        monkeypatch, lambda request: httpx.Response(404, json={"message": "Not found"})
+    )
+    try:
+        response = api._http.get(TRAFFIC_URL)
+        assert response.status_code == 404
+        assert response.json() == {"message": "Not found"}
+    finally:
+        from transit_mobility_mcp import auth
+
+        auth._http.close()
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+@pytest.mark.parametrize(
+    ("status", "body", "reason", "named"),
+    [
+        (404, {"message": "Not found"}, "UPSTREAM_UNAVAILABLE", "HTTP 404"),
+        (500, {"message": "boom"}, "UPSTREAM_UNAVAILABLE", "HTTP 500"),
+        (429, [], "RATE_LIMITED", "HTTP 429"),
+        (400, {"message": "bad query"}, "INVALID_ARGUMENT", "HTTP 400"),
+        (
+            200,
+            {"error": True, "message": "query.soql.no-such-column"},
+            "UPSTREAM_UNAVAILABLE",
+            "an object with keys",
+        ),
+        (200, "text", "UPSTREAM_UNAVAILABLE", "a str"),
+        (200, [1, 2], "UPSTREAM_UNAVAILABLE", "not an array of row objects"),
+    ],
+)
+def test_a_bad_upstream_reply_refuses_instead_of_an_empty_answer(
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    body: Any,
+    reason: str,
+    named: str,
+) -> None:
+    from transit_mobility_mcp import auth
+
+    api = _real_client(monkeypatch, lambda request: httpx.Response(status, json=body))
+    try:
+        for call_ in (
+            lambda: api.traffic_counts(TRAFFIC_URL, "55135"),
+            lambda: api.planned_road_projects(PROJECTS_URL, "SUFFOLK"),
+        ):
+            with pytest.raises(RefusalError) as caught:
+                call_()
+            assert caught.value.reason == reason
+            assert named in str(caught.value)
+    finally:
+        auth._http.close()
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+def test_a_non_json_body_refuses() -> None:
+    http = MagicMock()
+    response = _response(None)
+    response.json.side_effect = ValueError("no json")
+    http.get.return_value = response
+    with pytest.raises(RefusalError) as caught:
+        Api(http).traffic_counts(TRAFFIC_URL, "55135")
+    assert caught.value.reason == "UPSTREAM_UNAVAILABLE"
+    assert "not JSON" in str(caught.value)
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+def test_a_transport_failure_refuses_with_its_typed_code() -> None:
+    http = MagicMock()
+    http.get.side_effect = httpx.ConnectError("down")
+    with pytest.raises(RefusalError) as caught:
+        Api(http).traffic_counts(TRAFFIC_URL, "55135")
+    assert caught.value.reason == "UPSTREAM_UNAVAILABLE"
+    http.get.side_effect = httpx.ReadTimeout("slow")
+    with pytest.raises(RefusalError) as caught:
+        Api(http).planned_road_projects(PROJECTS_URL, "SUFFOLK")
+    assert caught.value.reason == "TIMEOUT"

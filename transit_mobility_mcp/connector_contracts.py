@@ -72,7 +72,10 @@ CONTRACTS = (
                         "INVALID_ARGUMENT",
                         "the segment id, year or limit is not a valid value",
                     ),
-                    Refusal("UPSTREAM_UNAVAILABLE", "the dataset host did not answer"),
+                    Refusal(
+                        "UPSTREAM_UNAVAILABLE",
+                        "the dataset host did not answer, answered an error status, or sent a body that is not an array of row objects",
+                    ),
                     Refusal("RATE_LIMITED", "the dataset host throttled the request"),
                 ),
             ),
@@ -94,7 +97,10 @@ CONTRACTS = (
                         "INVALID_ARGUMENT",
                         "the county or limit is not a valid value",
                     ),
-                    Refusal("UPSTREAM_UNAVAILABLE", "the dataset host did not answer"),
+                    Refusal(
+                        "UPSTREAM_UNAVAILABLE",
+                        "the dataset host did not answer, answered an error status, or sent a body that is not an array of row objects",
+                    ),
                     Refusal("RATE_LIMITED", "the dataset host throttled the request"),
                 ),
             ),

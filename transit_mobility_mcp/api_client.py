@@ -31,6 +31,7 @@ from typing import Any
 from urllib.parse import urljoin
 from zoneinfo import ZoneInfo
 
+import httpx
 from scion_sdk.exceptions import RefusalError
 
 from .systems import (
@@ -300,16 +301,17 @@ def _read_rows(
     rows: list[dict[str, Any]] = []
     while len(rows) <= limit:
         page_size = min(_PAGE_ROWS, limit + 1 - len(rows))
-        page = _rows(
-            http.get(
+        page = _expect_rows(
+            _get_json(
+                http,
                 url,
-                params={
+                {
                     **params,
                     "$order": order,
                     "$limit": page_size,
                     "$offset": len(rows),
                 },
-            ).json()
+            )
         )
         rows.extend(page)
         if len(page) < page_size:
@@ -317,13 +319,57 @@ def _read_rows(
     return rows[:limit], len(rows) > limit
 
 
-def _rows(document: Any) -> list[dict[str, Any]]:
-    """The row objects of a SODA resource response."""
-    return (
-        [row for row in document if isinstance(row, dict)]
-        if isinstance(document, list)
-        else []
-    )
+def _get_json(http: Any, url: str, params: dict[str, Any] | None = None) -> Any:
+    """One GET whose reply is a 2xx JSON body, or a typed refusal.
+
+    The SDK client retries but does not raise on an error status, so the
+    status is checked here: a non-2xx reply or a body that is not JSON
+    refuses and never reaches the parsers as an empty answer.
+    """
+    try:
+        response = http.get(url) if params is None else http.get(url, params=params)
+    except httpx.TimeoutException:
+        raise RefusalError("TIMEOUT", "the call exceeded its bound") from None
+    except httpx.RequestError:
+        raise RefusalError(
+            "UPSTREAM_UNAVAILABLE", "the upstream is unreachable"
+        ) from None
+    status = response.status_code
+    if status == 429:
+        raise RefusalError(
+            "RATE_LIMITED", "the upstream rate limited the call (HTTP 429)"
+        )
+    if status in (400, 422):
+        raise RefusalError(
+            "INVALID_ARGUMENT", f"the upstream refused the arguments (HTTP {status})"
+        )
+    if not 200 <= status < 300:
+        raise RefusalError(
+            "UPSTREAM_UNAVAILABLE", f"the upstream answered HTTP {status}"
+        )
+    try:
+        return response.json()
+    except ValueError:
+        raise RefusalError(
+            "UPSTREAM_UNAVAILABLE", "the upstream body is not JSON"
+        ) from None
+
+
+def _expect_rows(document: Any) -> list[dict[str, Any]]:
+    """The documented row array of a SODA reply, or a refusal naming the shape."""
+    if not isinstance(document, list) or not all(
+        isinstance(row, dict) for row in document
+    ):
+        shape = (
+            f"an object with keys {sorted(document)[:5]}"
+            if isinstance(document, dict)
+            else f"a {type(document).__name__}"
+        )
+        raise RefusalError(
+            "UPSTREAM_UNAVAILABLE",
+            f"the upstream body is {shape}, not an array of row objects",
+        )
+    return document
 
 
 def _count_window_start(raw: dict[str, Any], zone: ZoneInfo) -> str | None:
@@ -342,10 +388,12 @@ def _count_window_start(raw: dict[str, Any], zone: ZoneInfo) -> str | None:
     return start.isoformat(timespec="minutes")
 
 
-def _parse_traffic_counts(document: Any, zone: ZoneInfo) -> list[dict[str, Any]]:
+def _parse_traffic_counts(
+    rows: list[dict[str, Any]], zone: ZoneInfo
+) -> list[dict[str, Any]]:
     """Traffic count records, one per segment, direction and 15-minute window, in the upstream's order."""
     counts: list[dict[str, Any]] = []
-    for raw in _rows(document):
+    for raw in rows:
         segment_id = str(raw.get("segmentid") or "").strip()
         window_start = _count_window_start(raw, zone)
         volume = _to_non_negative_integer(raw.get("vol"))
@@ -380,10 +428,10 @@ def _number_or_none(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _parse_road_projects(document: Any) -> list[dict[str, Any]]:
+def _parse_road_projects(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Planned road project records, one per improvement-plan row with an id."""
     projects: list[dict[str, Any]] = []
-    for raw in _rows(document):
+    for raw in rows:
         project_id = str(raw.get("pin") or "").strip()
         if not project_id:
             continue
