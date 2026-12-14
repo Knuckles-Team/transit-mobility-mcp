@@ -23,7 +23,7 @@ Governing spec: [spec.md](spec.md). Plan: [plan.md](plan.md).
 ## Assumptions
 
 - A-1: The feeds are public documents that need no credential. Status: resolved-by-fact `transit_mobility_mcp/auth.py:12`. Decision: use `NoAuth`.
-- A-2: The vocabulary has no bikeshare station class. Status: resolved-by-fact `transit_mobility_mcp/connector_sources.py:1` and `CONN-TRANSIT-MOBILITY-MCP-R002`. Decision: declare no source.
+- A-2: The vocabulary has no bikeshare station class. Status: resolved-by-fact `transit_mobility_mcp/connector_sources.py:1` and `CONN-TRANSIT-MOBILITY-MCP-R002`. Decision: declare no station source; the traffic families declare their own classes and sources (CONN-TRANSIT-MOBILITY-MCP-R006).
 - A-3: One feed URL host list covers the three systems. Status: resolved-by-fact `transit_mobility_mcp/systems.py:22`. Decision: guard every discovered URL against it.
 - A-4: Callers retry a failed read. Status: decided D-1. Decision: reads are idempotent and keep no state, so a retry is safe.
 - A-5: A discovery document without the requested feed refuses. Status: decided D-2. Decision: the refusal is a plain `ValueError` at `transit_mobility_mcp/api_client.py:250`; it carries no typed code, so rows list only declared codes.

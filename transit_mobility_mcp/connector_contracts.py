@@ -56,7 +56,13 @@ CONTRACTS = (
             ToolStep(
                 "transit_mobility_traffic_counts",
                 params=("source_url", "segment_id", "year", "limit"),
-                result=("source_url", "segment_id", "count_window", "counts"),
+                result=(
+                    "source_url",
+                    "segment_id",
+                    "count_window",
+                    "counts",
+                    "truncated",
+                ),
                 refusals=(
                     Refusal(
                         "UNKNOWN_SOURCE",
@@ -78,7 +84,7 @@ CONTRACTS = (
             ToolStep(
                 "transit_mobility_planned_road_projects",
                 params=("source_url", "county", "limit"),
-                result=("source_url", "county", "projects"),
+                result=("source_url", "county", "projects", "truncated"),
                 refusals=(
                     Refusal(
                         "UNKNOWN_SOURCE",

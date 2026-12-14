@@ -26,12 +26,14 @@ The SDK serves one tool per `Api` method of `transit_mobility_mcp/api_client.py`
 |---|---|
 | `transit_mobility_get_station_information` | GET <system_url>/gbfs.json then the station_information feed: read one system's station catalog. |
 | `transit_mobility_get_station_status` | GET <system_url>/gbfs.json then the station_status feed: read one system's live availability. |
+| `transit_mobility_traffic_counts` | Read one road segment's vehicle-volume series from an allowlisted dataset. Coverage: New York City only, not national data. Rows come in window order, paged up to `limit`; `truncated` is true when the cap cut the series short. |
+| `transit_mobility_planned_road_projects` | Read one county's planned road projects from an allowlisted plan. Coverage: New York State only, not national data. Rows come in project-id order, paged up to `limit`; `truncated` is true when the cap cut the list short. |
 
 Data resources served beside the tools: `connector://systems`.
 
 ## Data sources
 
-This connector declares no ingest stream; its surface is the tools above. The reason is stated in `transit_mobility_mcp/connector_sources.py` and in the spec.
+The station feeds declare no ingest stream, because the geospatial vocabulary has no bikeshare station class; the reason is stated in `transit_mobility_mcp/connector_sources.py` and in the spec. The traffic count and planned road project reads declare their own sources (`TrafficCount`, `RoadProject`). Their coverage is one city's traffic dataset and one state's improvement plan; a caller must not read them as national data.
 
 ## Installation
 

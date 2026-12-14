@@ -7,7 +7,7 @@
 | T-003 | `CONN-TRANSIT-MOBILITY-MCP-R001` | `tests/test_api_client.py::test_a_system_url_outside_the_allowlist_refuses` |
 | T-004 | `CONN-TRANSIT-MOBILITY-MCP-R001` | `tests/test_api_client.py::test_a_discovered_feed_url_outside_the_allowlist_refuses` |
 | T-005 | `CONN-TRANSIT-MOBILITY-MCP-R001` | `tests/test_api_client.py::test_a_relative_feed_url_resolves_against_the_system` |
-| T-006 | `CONN-TRANSIT-MOBILITY-MCP-R002` | `tests/test_api_client.py::test_the_declared_sources_are_empty` |
+| T-006 | `CONN-TRANSIT-MOBILITY-MCP-R002` | `tests/test_api_client.py::test_no_station_source_is_declared` |
 | T-007 | `CONN-TRANSIT-MOBILITY-MCP-R002` | `tests/test_api_client.py::test_the_source_module_cites_the_resolver_boundary` |
 | T-008 | `CONN-TRANSIT-MOBILITY-MCP-R002` | `tests/test_api_client.py::test_the_systems_catalog_is_the_declared_resource` |
 | T-009 | `CONN-TRANSIT-MOBILITY-MCP-R003` | `tests/test_api_client.py::test_the_ontology_declares_only_sync_bookkeeping` |
@@ -31,4 +31,4 @@ this repository copies none of them.
 ## Row test entries
 
 - `CONN-TRANSIT-MOBILITY-MCP-R005`: `tests/test_scion_0_16.py::test_the_scion_sdk_0_16_line_is_served` — parses pyproject.toml, asserts every scion-sdk requirement holds >=0.16.0,<0.17, reads uv.lock for a resolved 0.16.x scion-sdk, and imports the SDK RefusalError the served refusals ride on.
-- `CONN-TRANSIT-MOBILITY-MCP-R006`: `tests/test_api_client.py::test_traffic_operations_call_their_endpoints`: each traffic operation calls its endpoint and a source outside the allowlisted-systems table refuses before any request.
+- `CONN-TRANSIT-MOBILITY-MCP-R006`: `tests/test_api_client.py::test_traffic_operations_call_their_endpoints`: each traffic operation calls its endpoint and a source outside the allowlisted-systems table refuses before any request. `tests/test_api_client.py::test_traffic_reads_send_a_deterministic_order_and_page_by_offset` binds the order and paging, and `tests/test_api_client.py::test_a_capped_read_says_it_is_truncated` binds the truncated signal.

@@ -23,13 +23,14 @@ A caller reads a system through the served tools
 method and the read-only systems catalog (`transit_mobility_mcp/resources.py`)
 as the `connector://systems` resource. The allowlisted-systems table
 (`transit_mobility_mcp/systems.py`) guards every URL the client fetches. No
-ingest path exists today (CONN-TRANSIT-MOBILITY-MCP-R002); when a vocabulary
-decision lands, ingestion rides the SDK source lifecycle
+station ingest path exists today (CONN-TRANSIT-MOBILITY-MCP-R002); the traffic
+families declare their own sources (CONN-TRANSIT-MOBILITY-MCP-R006). When a vocabulary
+decision lands, station ingestion rides the SDK source lifecycle
 (SCION-SOURCE-INGEST-R001) with no connector-side change to the reads.
 
 ## Cross-repo seams
 
-- Binds the medulla contract `specs/geospatial-world-model/contracts/connector-geospatial-mapping.md` (MEDULLA-GEOSPATIAL-R001 vocabulary, MEDULLA-GEOSPATIAL-R002 shapes): the connector declares no stream because the vocabulary declares no class for bikeshare stations; it never forces a mapping and never redeclares a domain class.
+- Binds the medulla contract `specs/geospatial-world-model/contracts/connector-geospatial-mapping.md` (MEDULLA-GEOSPATIAL-R001 vocabulary, MEDULLA-GEOSPATIAL-R002 shapes): the connector declares no station stream because the vocabulary declares no class for bikeshare stations; it never forces a mapping and never redeclares a domain class.
 - Binds the scion-sdk contract `specs/scion-source-ingest/contracts/geospatial-live-feed.md` (SCION-SOURCE-INGEST-R018/R018.1): the convention admits only classes the vocabulary declares, which is the reason the gap is honest; the ethics line (no person class, no natural-person subject) is stated in the prompts, the skill and this spec.
 
 ## Scope

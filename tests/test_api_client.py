@@ -318,8 +318,8 @@ TRAFFIC_ROWS = [
         "m": "3",
         "d": "7",
         "hh": "4",
-        "mm": "30",
-        "vol": "8",
+        "mm": "15",
+        "vol": "5",
         "segmentid": "55135",
         "wktgeom": "POINT (1035363.4 185093.4)",
         "street": "122 PL",
@@ -334,8 +334,8 @@ TRAFFIC_ROWS = [
         "m": "3",
         "d": "7",
         "hh": "4",
-        "mm": "15",
-        "vol": "5",
+        "mm": "30",
+        "vol": "8",
         "segmentid": "55135",
         "wktgeom": "POINT (1035363.4 185093.4)",
         "street": "122 PL",
@@ -381,7 +381,14 @@ def test_traffic_operations_call_their_endpoints() -> None:
     result = Api(http).traffic_counts(TRAFFIC_URL, "55135", year=2013, limit=50)
 
     http.get.assert_called_once_with(
-        TRAFFIC_URL, params={"segmentid": "55135", "$limit": 50, "yr": "2013"}
+        TRAFFIC_URL,
+        params={
+            "segmentid": "55135",
+            "yr": "2013",
+            "$order": "yr,m,d,hh,mm,direction,requestid",
+            "$limit": 51,
+            "$offset": 0,
+        },
     )
     assert result["count_window"] == {
         "start": "2013-03-07T04:15-05:00",
@@ -407,8 +414,15 @@ def test_traffic_operations_call_their_endpoints() -> None:
     result = Api(http).planned_road_projects(PROJECTS_URL, "Suffolk")
 
     http.get.assert_called_once_with(
-        PROJECTS_URL, params={"county": "SUFFOLK", "$limit": 1000}
+        PROJECTS_URL,
+        params={
+            "county": "SUFFOLK",
+            "$order": "pin,title",
+            "$limit": 1000,
+            "$offset": 0,
+        },
     )
+    assert result["truncated"] is False
     assert result["county"] == "SUFFOLK"
     assert result["projects"] == [
         {
@@ -484,6 +498,15 @@ def test_the_traffic_surface_is_declared_and_never_names_a_person() -> None:
         "transit_mobility_traffic_counts",
         "transit_mobility_planned_road_projects",
     } <= tools
+    results = {
+        step.tool: step.result
+        for contract in CONTRACTS
+        for step in contract.steps
+        if step.tool.startswith(
+            ("transit_mobility_traffic", "transit_mobility_planned")
+        )
+    }
+    assert results and all("truncated" in result for result in results.values())
     linked = {tool for link in LINKS for tool in link.tools}
     assert tools == linked
     for contract in CONTRACTS:
@@ -504,3 +527,68 @@ def test_the_traffic_surface_is_declared_and_never_names_a_person() -> None:
         "traffic_counts",
         "planned_road_projects",
     }
+
+
+def _numbered_rows(first: int, last: int) -> list[dict[str, str]]:
+    return [
+        {"pin": f"{number:06d}", "title": f"PROJECT {number}", "county": "SUFFOLK"}
+        for number in range(first, last + 1)
+    ]
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+def test_traffic_reads_send_a_deterministic_order_and_page_by_offset() -> None:
+    http = MagicMock()
+    http.get.side_effect = [
+        _response(_numbered_rows(1, 1000)),
+        _response(_numbered_rows(1001, 1500)),
+    ]
+
+    result = Api(http).planned_road_projects(PROJECTS_URL, "SUFFOLK", limit=2000)
+
+    first, second = http.get.call_args_list
+    assert first.kwargs["params"]["$order"] == "pin,title"
+    assert second.kwargs["params"]["$order"] == "pin,title"
+    assert [first.kwargs["params"]["$offset"], second.kwargs["params"]["$offset"]] == [
+        0,
+        1000,
+    ]
+    assert len(result["projects"]) == 1500
+    assert result["projects"][0]["project_id"] == "000001"
+    assert result["projects"][-1]["project_id"] == "001500"
+    assert result["truncated"] is False
+
+    http = MagicMock()
+    http.get.return_value = _response([])
+    Api(http).traffic_counts(TRAFFIC_URL, "55135")
+    assert (
+        http.get.call_args.kwargs["params"]["$order"]
+        == "yr,m,d,hh,mm,direction,requestid"
+    )
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+def test_a_capped_read_says_it_is_truncated() -> None:
+    http = MagicMock()
+    http.get.return_value = _response(_numbered_rows(1, 4))
+
+    result = Api(http).planned_road_projects(PROJECTS_URL, "SUFFOLK", limit=3)
+
+    assert [project["project_id"] for project in result["projects"]] == [
+        "000001",
+        "000002",
+        "000003",
+    ]
+    assert result["truncated"] is True
+
+    http = MagicMock()
+    http.get.return_value = _response(_numbered_rows(1, 3))
+    exact = Api(http).planned_road_projects(PROJECTS_URL, "SUFFOLK", limit=3)
+    assert len(exact["projects"]) == 3
+    assert exact["truncated"] is False
+
+    http = MagicMock()
+    http.get.return_value = _response(TRAFFIC_ROWS[:2] + TRAFFIC_ROWS[:1])
+    assert Api(http).traffic_counts(TRAFFIC_URL, "55135", limit=2)["truncated"] is True

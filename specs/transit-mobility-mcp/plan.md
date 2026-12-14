@@ -6,7 +6,7 @@ Code: ../../transit_mobility_mcp/api_client.py ../../transit_mobility_mcp/system
 
 ## Summary
 
-The connector serves two read-only tools over the allowlisted operator bikeshare feeds. Each tool discovers a feed through the system's discovery document and parses the station document. The live caller is a fleet agent reaching the server through arbora. The runtime owner is `scion-sdk`, whose `Connector` and `client_factory` this package reuses. The connector declares no ingest source, because the geospatial vocabulary has no bikeshare station class (CONN-TRANSIT-MOBILITY-MCP-R002).
+The connector serves two read-only tools over the allowlisted operator bikeshare feeds. Each tool discovers a feed through the system's discovery document and parses the station document. The live caller is a fleet agent reaching the server through arbora. The runtime owner is `scion-sdk`, whose `Connector` and `client_factory` this package reuses. The station feeds declare no ingest source, because the geospatial vocabulary has no bikeshare station class (CONN-TRANSIT-MOBILITY-MCP-R002); the traffic count and planned road project reads declare their own sources and classes (CONN-TRANSIT-MOBILITY-MCP-R006).
 
 ## Technical Context
 

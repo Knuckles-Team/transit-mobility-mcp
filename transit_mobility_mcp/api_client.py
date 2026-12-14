@@ -272,6 +272,9 @@ _COUNTY = re.compile(r"[A-Za-z][A-Za-z .'-]{0,39}")
 _YEAR_COLUMN = re.compile(r"_([0-9]{4})")
 _COUNT_MINUTES = 15
 _MAX_ROWS = 5000
+_PAGE_ROWS = 1000
+_TRAFFIC_ORDER = "yr,m,d,hh,mm,direction,requestid"
+_PROJECT_ORDER = "pin,title"
 
 
 def _bounded_limit(limit: int) -> int:
@@ -284,6 +287,34 @@ def _bounded_limit(limit: int) -> int:
             "INVALID_ARGUMENT", f"limit must be an integer from 1 to {_MAX_ROWS}"
         )
     return limit
+
+
+def _read_rows(
+    http: Any, url: str, params: dict[str, Any], order: str, limit: int
+) -> tuple[list[dict[str, Any]], bool]:
+    """Read up to `limit` rows in the upstream's `$order`, paging with `$offset`.
+
+    One row past the cap is read to learn whether the window holds more:
+    the second value is True when the cap cut the window short.
+    """
+    rows: list[dict[str, Any]] = []
+    while len(rows) <= limit:
+        page_size = min(_PAGE_ROWS, limit + 1 - len(rows))
+        page = _rows(
+            http.get(
+                url,
+                params={
+                    **params,
+                    "$order": order,
+                    "$limit": page_size,
+                    "$offset": len(rows),
+                },
+            ).json()
+        )
+        rows.extend(page)
+        if len(page) < page_size:
+            break
+    return rows[:limit], len(rows) > limit
 
 
 def _rows(document: Any) -> list[dict[str, Any]]:
@@ -312,7 +343,7 @@ def _count_window_start(raw: dict[str, Any], zone: ZoneInfo) -> str | None:
 
 
 def _parse_traffic_counts(document: Any, zone: ZoneInfo) -> list[dict[str, Any]]:
-    """Traffic count records, one per segment, direction and 15-minute window, in window order."""
+    """Traffic count records, one per segment, direction and 15-minute window, in the upstream's order."""
     counts: list[dict[str, Any]] = []
     for raw in _rows(document):
         segment_id = str(raw.get("segmentid") or "").strip()
@@ -336,7 +367,6 @@ def _parse_traffic_counts(document: Any, zone: ZoneInfo) -> list[dict[str, Any]]
                 "geometry_wkt": str(raw.get("wktgeom") or "").strip(),
             }
         )
-    counts.sort(key=lambda record: (record["window_start"], record["direction"]))
     return counts
 
 
@@ -439,21 +469,24 @@ class Api:
     ) -> dict[str, Any]:
         """GET <source_url>?segmentid=...: read the count series of one road segment.
 
-        `source_url` names an allowlisted traffic-count dataset; a URL
-        outside the allowlist refuses before any request. `segment_id` is
-        the dataset's road segment id (digits). `year` narrows the series to
-        one calendar year and `limit` caps the rows read (1 to 5000). Each
-        record is one direction's vehicle volume in one 15-minute window; the
-        series states its first and last window. Read-only: the dataset is
-        a public document of vehicle volumes, never of people.
+        Coverage: the allowlisted dataset is one city's (New York City)
+        automated traffic volume counts, not national data; a segment
+        outside that city has no series. `source_url` names an allowlisted
+        traffic-count dataset; a URL outside the allowlist refuses before
+        any request. `segment_id` is the dataset's road segment id (digits).
+        `year` narrows the series to one calendar year. Rows are read in
+        window order and paged until the window is exhausted or `limit`
+        (1 to 5000) rows are read; `truncated` is true when the cap cut the
+        series short, so a caller never mistakes it for the whole window.
+        Each record is one direction's vehicle volume in one 15-minute
+        window; the series states its first and last window. Read-only: the
+        dataset is a public document of vehicle volumes, never of people.
         """
         dataset = dataset_or_refuse(source_url, TRAFFIC_COUNTS)
         if not isinstance(segment_id, str) or not _SEGMENT_ID.fullmatch(segment_id):
             raise RefusalError("INVALID_ARGUMENT", "segment_id must be digits")
-        params: dict[str, Any] = {
-            "segmentid": segment_id,
-            "$limit": _bounded_limit(limit),
-        }
+        limit = _bounded_limit(limit)
+        params: dict[str, Any] = {"segmentid": segment_id}
         if year is not None:
             if (
                 isinstance(year, bool)
@@ -462,10 +495,10 @@ class Api:
             ):
                 raise RefusalError("INVALID_ARGUMENT", "year must be a four-digit year")
             params["yr"] = str(year)
-        counts = _parse_traffic_counts(
-            self._http.get(dataset.dataset_url, params=params).json(),
-            ZoneInfo(dataset.timezone),
+        rows, truncated = _read_rows(
+            self._http, dataset.dataset_url, params, _TRAFFIC_ORDER, limit
         )
+        counts = _parse_traffic_counts(rows, ZoneInfo(dataset.timezone))
         window_end = None
         if counts:
             window_end = (
@@ -480,6 +513,7 @@ class Api:
                 "end": window_end,
             },
             "counts": counts,
+            "truncated": truncated,
         }
 
     def planned_road_projects(
@@ -487,22 +521,29 @@ class Api:
     ) -> dict[str, Any]:
         """GET <source_url>?county=...: read the planned road projects of one jurisdiction.
 
-        `source_url` names an allowlisted planned-project dataset; a URL
-        outside the allowlist refuses before any request. `county` names the
-        jurisdiction the plan lists the project under, matched without regard
-        to case; `limit` caps the rows read (1 to 5000). Each record carries
-        the plan's project id, title, description, agency and funding as the
-        publisher states them. Read-only: the plan is a public document.
+        Coverage: the allowlisted dataset is one state's (New York State)
+        transportation improvement plan, not national data; a county outside
+        that state has no projects. `source_url` names an allowlisted
+        planned-project dataset; a URL outside the allowlist refuses before
+        any request. `county` names the jurisdiction the plan lists the
+        project under, matched without regard to case. Rows are read in
+        project-id order and paged until the plan is exhausted or `limit`
+        (1 to 5000) rows are read; `truncated` is true when the cap cut the
+        list short. Each record carries the plan's project id, title,
+        description, agency and funding as the publisher states them.
+        Read-only: the plan is a public document.
         """
         dataset = dataset_or_refuse(source_url, PLANNED_ROAD_PROJECTS)
         if not isinstance(county, str) or not _COUNTY.fullmatch(county):
             raise RefusalError("INVALID_ARGUMENT", "county must be a jurisdiction name")
-        params = {"county": county.strip().upper(), "$limit": _bounded_limit(limit)}
-        projects = _parse_road_projects(
-            self._http.get(dataset.dataset_url, params=params).json()
+        limit = _bounded_limit(limit)
+        params = {"county": county.strip().upper()}
+        rows, truncated = _read_rows(
+            self._http, dataset.dataset_url, params, _PROJECT_ORDER, limit
         )
         return {
             "source_url": source_url,
             "county": params["county"],
-            "projects": projects,
+            "projects": _parse_road_projects(rows),
+            "truncated": truncated,
         }
