@@ -9,3 +9,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. One task pe
 - [x] T003 [US2] CONN-TRANSIT-MOBILITY-MCP-R003 The ontology declares lifecycle bookkeeping only.
 - [x] T004 [US3] CONN-TRANSIT-MOBILITY-MCP-R004 The ethics boundary: stations, never people.
 - [x] T005 [US1] CONN-TRANSIT-MOBILITY-MCP-R005 Serve the scion-sdk 0.16 line: move the pin, relock, and bind the test.
+- [ ] T006 [US1] CONN-TRANSIT-MOBILITY-MCP-R006 Add the traffic count and planned road project operations, their contracts, sources and ontology classes.

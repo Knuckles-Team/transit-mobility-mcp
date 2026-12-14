@@ -94,3 +94,30 @@ A steward checks that the surface models infrastructure only.
 - The operator feeds stay public documents that need no credential.
 - The geospatial vocabulary declares no bikeshare station class until medulla decides one.
 - The `scion-sdk` runtime owns serving, transport, retries and the source lifecycle.
+
+## Cross-connector use cases
+
+The station feeds and the planned road families join with the classes other fleet
+connectors serve through the identities below. Each competency question joins this
+connector's records with the records of at least two other fleet connectors.
+
+### CQ-1 Which bikeshare stations sit on or near the planned road projects that the land-record connectors map for the same jurisdiction?
+
+- Join keys: station latitude and longitude to parcel and road-project geometry; jurisdiction id
+- OWL: station feed records are place records; planned road projects join onto `core:WorkItem` and parcel features onto `core:Feature` (planned with CONN-TRANSIT-MOBILITY-MCP-R006)
+- SHACL: every station record names its system and a latitude and longitude
+- UQL: SELECT ?s ?p WHERE { ?s a core:Place ; core:partOf ?j . ?p a core:WorkItem ; core:partOf ?j }
+
+### CQ-2 Which stations are fully docked while the weather and air-quality connectors report a hazard at the same place and hour?
+
+- Join keys: station place id and observation hour to the weather and air-quality observation place and hour
+- OWL: station status records and hazard observations are `core:Observation` records at a shared `core:Place`
+- SHACL: every station status record carries one observation time with a time zone
+- UQL: SELECT ?s ?h WHERE { ?s a core:Observation ; core:observedAt ?pl . ?h a core:Observation ; core:observedAt ?pl }
+
+### CQ-3 Which traffic count series and station status series move together on the road segments that the transit connectors and the satellite-earth connectors both cover?
+
+- Join keys: road segment id and window start to station place id and window start
+- OWL: traffic counts (planned) and station status records are `core:Observation` records with the same place link
+- SHACL: every traffic count names its road segment and a count window
+- UQL: SELECT ?c ?s WHERE { ?c a core:Observation ; core:observedAt ?pl . ?s a core:Observation ; core:observedAt ?pl }

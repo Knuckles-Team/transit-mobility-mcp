@@ -26,7 +26,9 @@ SDK-generated behavior tests (fleet name, content, ontology, source, startup,
 version) run from the SDK pytest plugin in any environment that installs it;
 this repository copies none of them.
 | `CONN-TRANSIT-MOBILITY-MCP-R005` | n/a: the row reads a manifest and a lock, it takes no input | n/a: the dependency set is fixed by pyproject.toml | n/a: resolution is single-threaded at build time | n/a: the manifest and the lock resolve whole or not at all | n/a: reading them is a pure read | n/a: no I/O beyond the local files | n/a: the row holds no credential | `CONN-TRANSIT-MOBILITY-MCP-R005` (the bound test fails when a pin leaves the 0.16 line or the lock resolves another line) |
+| `CONN-TRANSIT-MOBILITY-MCP-R006` | CONN-TRANSIT-MOBILITY-MCP-R001 (the system allowlist refuses an unknown system before any request) | n/a: the SDK client owns the HTTP dependency | n/a: the tool holds no state | n/a: one request returns one reply | n/a: the SDK client owns retries and each tool call is independent | n/a: the SDK client owns the timeout and the retries | n/a: the SDK client sends the declared credential and the provider enforces access | n/a: the tools hold no stored data |
 
 ## Row test entries
 
 - `CONN-TRANSIT-MOBILITY-MCP-R005`: `tests/test_scion_0_16.py::test_the_scion_sdk_0_16_line_is_served` — parses pyproject.toml, asserts every scion-sdk requirement holds >=0.16.0,<0.17, reads uv.lock for a resolved 0.16.x scion-sdk, and imports the SDK RefusalError the served refusals ride on.
+- `CONN-TRANSIT-MOBILITY-MCP-R006`: `tests/test_api_client.py::test_traffic_operations_call_their_endpoints` (planned): each traffic operation calls its endpoint and a source outside the allowlisted-systems table refuses before any request.
