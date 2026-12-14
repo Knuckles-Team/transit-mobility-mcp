@@ -14,16 +14,33 @@ and a feed URL the discovery document names is fetched only when its host
 and path pass the same guards. The connector declares no ingest source:
 the geospatial-v1 vocabulary declares no class for bikeshare stations
 (CONN-TRANSIT-MOBILITY-MCP-R002).
+
+Two open-data families sit beside the feeds (CONN-TRANSIT-MOBILITY-MCP-R006):
+``traffic_counts`` reads one road segment's vehicle-volume series and
+``planned_road_projects`` reads one jurisdiction's planned road projects,
+both through the Socrata resource API of an allowlisted dataset. A
+``source_url`` outside the dataset table never reaches the HTTP client.
 """
 
 from __future__ import annotations
 
 import math
 import re
+from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urljoin
+from zoneinfo import ZoneInfo
 
-from .systems import DISCOVERY_PATH, allowed_feed_url, system_or_refuse
+from scion_sdk.exceptions import RefusalError
+
+from .systems import (
+    DISCOVERY_PATH,
+    PLANNED_ROAD_PROJECTS,
+    TRAFFIC_COUNTS,
+    allowed_feed_url,
+    dataset_or_refuse,
+    system_or_refuse,
+)
 
 
 def _first_present(*values: Any) -> Any:
@@ -250,8 +267,122 @@ def _discovery_feed_url(payload: Any, feed_name: str) -> str:
     raise ValueError(f"the system's gbfs.json names no {feed_name} feed")
 
 
+_SEGMENT_ID = re.compile(r"[0-9]{1,10}")
+_COUNTY = re.compile(r"[A-Za-z][A-Za-z .'-]{0,39}")
+_YEAR_COLUMN = re.compile(r"_([0-9]{4})")
+_COUNT_MINUTES = 15
+_MAX_ROWS = 5000
+
+
+def _bounded_limit(limit: int) -> int:
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or not 1 <= limit <= _MAX_ROWS
+    ):
+        raise RefusalError(
+            "INVALID_ARGUMENT", f"limit must be an integer from 1 to {_MAX_ROWS}"
+        )
+    return limit
+
+
+def _rows(document: Any) -> list[dict[str, Any]]:
+    """The row objects of a SODA resource response."""
+    return (
+        [row for row in document if isinstance(row, dict)]
+        if isinstance(document, list)
+        else []
+    )
+
+
+def _count_window_start(raw: dict[str, Any], zone: ZoneInfo) -> str | None:
+    """The ISO start, with its offset, of one 15-minute count window, or None when the row names none."""
+    try:
+        start = datetime(
+            int(raw["yr"]),
+            int(raw["m"]),
+            int(raw["d"]),
+            int(raw["hh"]),
+            int(raw["mm"]),
+            tzinfo=zone,
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    return start.isoformat(timespec="minutes")
+
+
+def _parse_traffic_counts(document: Any, zone: ZoneInfo) -> list[dict[str, Any]]:
+    """Traffic count records, one per segment, direction and 15-minute window, in window order."""
+    counts: list[dict[str, Any]] = []
+    for raw in _rows(document):
+        segment_id = str(raw.get("segmentid") or "").strip()
+        window_start = _count_window_start(raw, zone)
+        volume = _to_non_negative_integer(raw.get("vol"))
+        if not segment_id or window_start is None or volume is None:
+            continue
+        direction = str(raw.get("direction") or "").strip()
+        counts.append(
+            {
+                "count_id": f"{segment_id}:{direction}:{window_start}",
+                "segment_id": segment_id,
+                "street": str(raw.get("street") or "").strip(),
+                "from_street": str(raw.get("fromst") or "").strip(),
+                "to_street": str(raw.get("tost") or "").strip(),
+                "direction": direction,
+                "borough": str(raw.get("boro") or "").strip(),
+                "window_start": window_start,
+                "window_minutes": _COUNT_MINUTES,
+                "volume": volume,
+                "geometry_wkt": str(raw.get("wktgeom") or "").strip(),
+            }
+        )
+    counts.sort(key=lambda record: (record["window_start"], record["direction"]))
+    return counts
+
+
+def _number_or_none(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _parse_road_projects(document: Any) -> list[dict[str, Any]]:
+    """Planned road project records, one per improvement-plan row with an id."""
+    projects: list[dict[str, Any]] = []
+    for raw in _rows(document):
+        project_id = str(raw.get("pin") or "").strip()
+        if not project_id:
+            continue
+        funding_by_year = {
+            match.group(1): amount
+            for key, value in raw.items()
+            if (match := _YEAR_COLUMN.fullmatch(key))
+            and (amount := _number_or_none(value)) is not None
+        }
+        projects.append(
+            {
+                "project_id": project_id,
+                "title": str(raw.get("title") or "").strip(),
+                "description": str(raw.get("description") or "").strip(),
+                "county": str(raw.get("county") or "").strip(),
+                "region": str(raw.get("region") or "").strip(),
+                "mpo": str(raw.get("mpo") or "").strip(),
+                "agency": str(raw.get("agency") or "").strip(),
+                "fund_types": str(raw.get("fund_types_all") or "").strip(),
+                "funding_by_year": funding_by_year,
+                "federal_aid_cost": _number_or_none(raw.get("fa_cost")),
+                "non_federal_aid_cost": _number_or_none(raw.get("nfarollup")),
+            }
+        )
+    return projects
+
+
 class Api:
-    """One method per GBFS bikeshare-feed operation."""
+    """One method per GBFS bikeshare-feed or traffic operation."""
 
     def __init__(self, http: Any) -> None:
         self._http = http
@@ -297,4 +428,81 @@ class Api:
             "last_updated": document.get("last_updated"),
             "ttl": document.get("ttl"),
             "stations": _parse_station_status(document),
+        }
+
+    def traffic_counts(
+        self,
+        source_url: str,
+        segment_id: str,
+        year: int | None = None,
+        limit: int = 1000,
+    ) -> dict[str, Any]:
+        """GET <source_url>?segmentid=...: read the count series of one road segment.
+
+        `source_url` names an allowlisted traffic-count dataset; a URL
+        outside the allowlist refuses before any request. `segment_id` is
+        the dataset's road segment id (digits). `year` narrows the series to
+        one calendar year and `limit` caps the rows read (1 to 5000). Each
+        record is one direction's vehicle volume in one 15-minute window; the
+        series states its first and last window. Read-only: the dataset is
+        a public document of vehicle volumes, never of people.
+        """
+        dataset = dataset_or_refuse(source_url, TRAFFIC_COUNTS)
+        if not isinstance(segment_id, str) or not _SEGMENT_ID.fullmatch(segment_id):
+            raise RefusalError("INVALID_ARGUMENT", "segment_id must be digits")
+        params: dict[str, Any] = {
+            "segmentid": segment_id,
+            "$limit": _bounded_limit(limit),
+        }
+        if year is not None:
+            if (
+                isinstance(year, bool)
+                or not isinstance(year, int)
+                or not 1900 <= year <= 2200
+            ):
+                raise RefusalError("INVALID_ARGUMENT", "year must be a four-digit year")
+            params["yr"] = str(year)
+        counts = _parse_traffic_counts(
+            self._http.get(dataset.dataset_url, params=params).json(),
+            ZoneInfo(dataset.timezone),
+        )
+        window_end = None
+        if counts:
+            window_end = (
+                datetime.fromisoformat(counts[-1]["window_start"])
+                + timedelta(minutes=_COUNT_MINUTES)
+            ).isoformat(timespec="minutes")
+        return {
+            "source_url": source_url,
+            "segment_id": segment_id,
+            "count_window": {
+                "start": counts[0]["window_start"] if counts else None,
+                "end": window_end,
+            },
+            "counts": counts,
+        }
+
+    def planned_road_projects(
+        self, source_url: str, county: str, limit: int = 1000
+    ) -> dict[str, Any]:
+        """GET <source_url>?county=...: read the planned road projects of one jurisdiction.
+
+        `source_url` names an allowlisted planned-project dataset; a URL
+        outside the allowlist refuses before any request. `county` names the
+        jurisdiction the plan lists the project under, matched without regard
+        to case; `limit` caps the rows read (1 to 5000). Each record carries
+        the plan's project id, title, description, agency and funding as the
+        publisher states them. Read-only: the plan is a public document.
+        """
+        dataset = dataset_or_refuse(source_url, PLANNED_ROAD_PROJECTS)
+        if not isinstance(county, str) or not _COUNTY.fullmatch(county):
+            raise RefusalError("INVALID_ARGUMENT", "county must be a jurisdiction name")
+        params = {"county": county.strip().upper(), "$limit": _bounded_limit(limit)}
+        projects = _parse_road_projects(
+            self._http.get(dataset.dataset_url, params=params).json()
+        )
+        return {
+            "source_url": source_url,
+            "county": params["county"],
+            "projects": projects,
         }

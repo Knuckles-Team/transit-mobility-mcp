@@ -15,7 +15,7 @@ from transit_mobility_mcp.api_client import Api
 from transit_mobility_mcp.connector_contracts import LOCATIONS
 from transit_mobility_mcp.connector_sources import SOURCES
 from transit_mobility_mcp.resources import register_systems_resource
-from transit_mobility_mcp.systems import SYSTEMS
+from transit_mobility_mcp.systems import DATASETS, SYSTEMS
 
 PKG = Path(__file__).resolve().parents[1] / "transit_mobility_mcp"
 
@@ -229,8 +229,14 @@ def test_a_relative_feed_url_resolves_against_the_system() -> None:
 
 # spec: CONN-TRANSIT-MOBILITY-MCP-R002
 @pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R002")
-def test_the_declared_sources_are_empty() -> None:
-    assert SOURCES == ()
+def test_no_station_source_is_declared() -> None:
+    # The station feeds stay read tools; only the two traffic families declare sources (R006).
+    assert {
+        source["tool"] for entry in SOURCES for source in entry["connector_sources"]
+    } == {
+        "transit_mobility_traffic_counts",
+        "transit_mobility_planned_road_projects",
+    }
 
 
 # spec: CONN-TRANSIT-MOBILITY-MCP-R002
@@ -299,3 +305,202 @@ def test_the_connector_never_tracks_a_person() -> None:
         encoding="utf-8"
     )
     assert "never people" in skill
+
+
+TRAFFIC_URL = "https://data.cityofnewyork.us/resource/7ym2-wayt.json"
+PROJECTS_URL = "https://data.ny.gov/resource/ygg4-74a7.json"
+
+TRAFFIC_ROWS = [
+    {
+        "requestid": "12512",
+        "boro": "Queens",
+        "yr": "2013",
+        "m": "3",
+        "d": "7",
+        "hh": "4",
+        "mm": "30",
+        "vol": "8",
+        "segmentid": "55135",
+        "wktgeom": "POINT (1035363.4 185093.4)",
+        "street": "122 PL",
+        "fromst": "SUTTER AV",
+        "tost": "ROCKAWAY BLVD",
+        "direction": "SB",
+    },
+    {
+        "requestid": "12512",
+        "boro": "Queens",
+        "yr": "2013",
+        "m": "3",
+        "d": "7",
+        "hh": "4",
+        "mm": "15",
+        "vol": "5",
+        "segmentid": "55135",
+        "wktgeom": "POINT (1035363.4 185093.4)",
+        "street": "122 PL",
+        "fromst": "SUTTER AV",
+        "tost": "ROCKAWAY BLVD",
+        "direction": "SB",
+    },
+    {
+        "segmentid": "55135",
+        "yr": "2013",
+        "m": "3",
+        "d": "7",
+        "hh": "4",
+        "mm": "x",
+        "vol": "1",
+    },
+]
+
+PROJECT_ROWS = [
+    {
+        "region": "10",
+        "mpo": "N/STCC",
+        "pin": "001769",
+        "county": "SUFFOLK",
+        "agency": "NYSDOT",
+        "title": "RMC OVER STATE BOAT CHANNEL DRAWBRIDGE REHABILITATION",
+        "description": "DRAWBRIDGE REHABILITATION, TOWN OF ISLIP.",
+        "fund_types_all": "NHPP, SDF",
+        "_2026": "0",
+        "_2028": "25000000",
+        "fa_cost": "20000000",
+        "nfarollup": "5000000",
+    },
+    {"region": "10", "title": "No identifier"},
+]
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+def test_traffic_operations_call_their_endpoints() -> None:
+    http = MagicMock()
+    http.get.return_value = _response(TRAFFIC_ROWS)
+    result = Api(http).traffic_counts(TRAFFIC_URL, "55135", year=2013, limit=50)
+
+    http.get.assert_called_once_with(
+        TRAFFIC_URL, params={"segmentid": "55135", "$limit": 50, "yr": "2013"}
+    )
+    assert result["count_window"] == {
+        "start": "2013-03-07T04:15-05:00",
+        "end": "2013-03-07T04:45-05:00",
+    }
+    assert [count["volume"] for count in result["counts"]] == [5, 8]
+    assert result["counts"][0] == {
+        "count_id": "55135:SB:2013-03-07T04:15-05:00",
+        "segment_id": "55135",
+        "street": "122 PL",
+        "from_street": "SUTTER AV",
+        "to_street": "ROCKAWAY BLVD",
+        "direction": "SB",
+        "borough": "Queens",
+        "window_start": "2013-03-07T04:15-05:00",
+        "window_minutes": 15,
+        "volume": 5,
+        "geometry_wkt": "POINT (1035363.4 185093.4)",
+    }
+
+    http = MagicMock()
+    http.get.return_value = _response(PROJECT_ROWS)
+    result = Api(http).planned_road_projects(PROJECTS_URL, "Suffolk")
+
+    http.get.assert_called_once_with(
+        PROJECTS_URL, params={"county": "SUFFOLK", "$limit": 1000}
+    )
+    assert result["county"] == "SUFFOLK"
+    assert result["projects"] == [
+        {
+            "project_id": "001769",
+            "title": "RMC OVER STATE BOAT CHANNEL DRAWBRIDGE REHABILITATION",
+            "description": "DRAWBRIDGE REHABILITATION, TOWN OF ISLIP.",
+            "county": "SUFFOLK",
+            "region": "10",
+            "mpo": "N/STCC",
+            "agency": "NYSDOT",
+            "fund_types": "NHPP, SDF",
+            "funding_by_year": {"2026": 0.0, "2028": 25000000.0},
+            "federal_aid_cost": 20000000.0,
+            "non_federal_aid_cost": 5000000.0,
+        }
+    ]
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+@pytest.mark.parametrize(
+    "source_url",
+    [
+        "https://evil.example.com/resource/x.json",
+        TRAFFIC_URL + "?x=1",
+        "",
+        PROJECTS_URL,
+    ],
+)
+def test_a_traffic_source_outside_the_allowlist_refuses(source_url: str) -> None:
+    http = MagicMock()
+    with pytest.raises(RefusalError) as caught:
+        Api(http).traffic_counts(source_url, "55135")
+    assert caught.value.reason == "UNKNOWN_SOURCE"
+    with pytest.raises(RefusalError) as caught:
+        Api(http).planned_road_projects(
+            source_url if source_url != PROJECTS_URL else TRAFFIC_URL, "SUFFOLK"
+        )
+    assert caught.value.reason == "UNKNOWN_SOURCE"
+    http.get.assert_not_called()
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+@pytest.mark.parametrize(
+    "call_",
+    [
+        lambda api: api.traffic_counts(TRAFFIC_URL, "12; drop"),
+        lambda api: api.traffic_counts(TRAFFIC_URL, ""),
+        lambda api: api.traffic_counts(TRAFFIC_URL, "1", year=99),
+        lambda api: api.traffic_counts(TRAFFIC_URL, "1", limit=0),
+        lambda api: api.traffic_counts(TRAFFIC_URL, "1", limit=5001),
+        lambda api: api.planned_road_projects(PROJECTS_URL, "x' OR '1'='1"),
+        lambda api: api.planned_road_projects(PROJECTS_URL, ""),
+        lambda api: api.planned_road_projects(PROJECTS_URL, "SUFFOLK", limit=True),
+    ],
+)
+def test_a_bad_traffic_argument_refuses_before_any_request(call_: Any) -> None:
+    http = MagicMock()
+    with pytest.raises(RefusalError) as caught:
+        call_(Api(http))
+    assert caught.value.reason == "INVALID_ARGUMENT"
+    http.get.assert_not_called()
+
+
+# spec: CONN-TRANSIT-MOBILITY-MCP-R006
+@pytest.mark.spec("CONN-TRANSIT-MOBILITY-MCP-R006")
+def test_the_traffic_surface_is_declared_and_never_names_a_person() -> None:
+    from transit_mobility_mcp.connector_contracts import CONTRACTS, LINKS
+
+    tools = {step.tool for contract in CONTRACTS for step in contract.steps}
+    assert {
+        "transit_mobility_traffic_counts",
+        "transit_mobility_planned_road_projects",
+    } <= tools
+    linked = {tool for link in LINKS for tool in link.tools}
+    assert tools == linked
+    for contract in CONTRACTS:
+        for step in contract.steps:
+            if step.tool in {
+                "transit_mobility_traffic_counts",
+                "transit_mobility_planned_road_projects",
+            }:
+                assert {"UNKNOWN_SOURCE", "INVALID_ARGUMENT"} <= {
+                    r.code for r in step.refusals
+                }
+    body = (PKG / "ontology" / "transit-mobility.ttl").read_text(encoding="utf-8")
+    assert ":TrafficCount a owl:Class" in body
+    assert "rdfs:subClassOf core:Observation" in body
+    assert ":RoadProject a owl:Class" in body
+    assert "rdfs:subClassOf core:WorkItem" in body
+    assert {dataset.family for dataset in DATASETS} == {
+        "traffic_counts",
+        "planned_road_projects",
+    }

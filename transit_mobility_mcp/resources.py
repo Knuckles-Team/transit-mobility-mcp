@@ -16,7 +16,7 @@ from typing import Any
 
 from scion_sdk.connector_hooks import RegistrationContext
 
-from .systems import SYSTEMS
+from .systems import DATASETS, SYSTEMS
 
 
 def register_systems_resource(context: RegistrationContext) -> None:
@@ -24,7 +24,7 @@ def register_systems_resource(context: RegistrationContext) -> None:
 
     @context.server.resource("connector://systems", mime_type="application/json")
     def systems() -> str:
-        """The allowlisted GBFS systems: base URL, operator, licence and credit."""
+        """The allowlisted GBFS systems and traffic datasets: URL, operator or publisher, licence and credit."""
         catalog: list[dict[str, Any]] = [
             {
                 "key": system.key,
@@ -36,4 +36,17 @@ def register_systems_resource(context: RegistrationContext) -> None:
             }
             for system in SYSTEMS
         ]
-        return json.dumps({"systems": catalog}, indent=2)
+        datasets: list[dict[str, Any]] = [
+            {
+                "key": dataset.key,
+                "family": dataset.family,
+                "source_url": dataset.dataset_url,
+                "name": dataset.name,
+                "publisher": dataset.publisher,
+                "licence": dataset.licence,
+                "credit": dataset.credit,
+                "timezone": dataset.timezone,
+            }
+            for dataset in DATASETS
+        ]
+        return json.dumps({"systems": catalog, "datasets": datasets}, indent=2)

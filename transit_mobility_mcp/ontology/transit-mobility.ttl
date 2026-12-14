@@ -5,17 +5,19 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 # transit-mobility-mcp ontology — this connector's OWN admin/lifecycle record.
-# It does NOT redeclare the geospatial domain classes: this connector declares
-# NO ingest stream at all. The GBFS feeds it reads describe bikeshare stations,
+# It does NOT redeclare the geospatial domain classes. The GBFS feeds it reads describe bikeshare stations,
 # a data shape the medulla geospatial-v1 vocabulary (geospatial-v1.ttl,
 # MEDULLA-GEOSPATIAL-R001) declares no class for — the honest gap of
 # CONN-TRANSIT-MOBILITY-MCP-R002 — so there is no domain class to roll up
 # onto and none is declared here. See the binding contracts: medulla
 # specs/geospatial-world-model/contracts/connector-geospatial-mapping.md and
 # scion-sdk specs/scion-source-ingest/contracts/geospatial-live-feed.md.
+# The two traffic families (TrafficCount, RoadProject) are the exception: the
+# vocabulary holds no class for them, so this ontology declares their own
+# (CONN-TRANSIT-MOBILITY-MCP-R006).
 #
 # Ethics boundary (mirrors the source project's line): this connector models
-# STATION INFRASTRUCTURE only — no stream maps onto a person class and no
+# INFRASTRUCTURE only (stations, road segments, road projects) — no stream maps onto a person class and no
 # record names a natural person as its subject; the feeds carry no rider data
 # (CONN-TRANSIT-MOBILITY-MCP-R004).
 
@@ -28,6 +30,34 @@
     rdfs:label "syncs system" ;
     rdfs:comment "Links a TransitSyncRun to the GBFS system it swept (e.g. ambici, bicimad, oslo-bysykkel)." ;
     rdfs:domain :TransitSyncRun ;
+    rdfs:range xsd:string .
+
+:TrafficCount a owl:Class ;
+    rdfs:subClassOf core:Observation ;
+    rdfs:label "Traffic Count" ;
+    rdfs:comment "One direction's vehicle volume on one road segment in one count window, as an open-data publisher reports it. Counts vehicles, never people (CONN-TRANSIT-MOBILITY-MCP-R006)." .
+
+:RoadProject a owl:Class ;
+    rdfs:subClassOf core:WorkItem ;
+    rdfs:label "Road Project" ;
+    rdfs:comment "One planned road project of a jurisdiction's improvement plan, with its agency and funding as the publisher states them (CONN-TRANSIT-MOBILITY-MCP-R006)." .
+
+:countSegment a owl:DatatypeProperty ;
+    rdfs:label "count segment" ;
+    rdfs:comment "The road segment id a TrafficCount was taken on." ;
+    rdfs:domain :TrafficCount ;
+    rdfs:range xsd:string .
+
+:countWindowStart a owl:DatatypeProperty ;
+    rdfs:label "count window start" ;
+    rdfs:comment "The start of the count window of a TrafficCount." ;
+    rdfs:domain :TrafficCount ;
+    rdfs:range xsd:dateTime .
+
+:projectJurisdiction a owl:DatatypeProperty ;
+    rdfs:label "project jurisdiction" ;
+    rdfs:comment "The jurisdiction a RoadProject is planned in." ;
+    rdfs:domain :RoadProject ;
     rdfs:range xsd:string .
 
 <https://knuckles-team.github.io/ontology/connector/transit-mobility> a owl:Ontology ;

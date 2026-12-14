@@ -50,6 +50,50 @@ CONTRACTS = (
             ),
         ),
     ),
+    ToolUseContract(
+        "read-traffic-counts",
+        (
+            ToolStep(
+                "transit_mobility_traffic_counts",
+                params=("source_url", "segment_id", "year", "limit"),
+                result=("source_url", "segment_id", "count_window", "counts"),
+                refusals=(
+                    Refusal(
+                        "UNKNOWN_SOURCE",
+                        "the source URL is outside the allowlisted traffic count datasets",
+                    ),
+                    Refusal(
+                        "INVALID_ARGUMENT",
+                        "the segment id, year or limit is not a valid value",
+                    ),
+                    Refusal("UPSTREAM_UNAVAILABLE", "the dataset host did not answer"),
+                    Refusal("RATE_LIMITED", "the dataset host throttled the request"),
+                ),
+            ),
+        ),
+    ),
+    ToolUseContract(
+        "read-planned-road-projects",
+        (
+            ToolStep(
+                "transit_mobility_planned_road_projects",
+                params=("source_url", "county", "limit"),
+                result=("source_url", "county", "projects"),
+                refusals=(
+                    Refusal(
+                        "UNKNOWN_SOURCE",
+                        "the source URL is outside the allowlisted planned road project datasets",
+                    ),
+                    Refusal(
+                        "INVALID_ARGUMENT",
+                        "the county or limit is not a valid value",
+                    ),
+                    Refusal("UPSTREAM_UNAVAILABLE", "the dataset host did not answer"),
+                    Refusal("RATE_LIMITED", "the dataset host throttled the request"),
+                ),
+            ),
+        ),
+    ),
 )
 LINKS = (
     SurfaceLink(
@@ -58,6 +102,18 @@ LINKS = (
             "transit_mobility_get_station_information",
             "transit_mobility_get_station_status",
         ),
+        prompts=("transit-mobility-operator", "transit-mobility-steward"),
+        skills=("transit-mobility-operations",),
+    ),
+    SurfaceLink(
+        "read-traffic-counts",
+        tools=("transit_mobility_traffic_counts",),
+        prompts=("transit-mobility-operator", "transit-mobility-steward"),
+        skills=("transit-mobility-operations",),
+    ),
+    SurfaceLink(
+        "read-planned-road-projects",
+        tools=("transit_mobility_planned_road_projects",),
         prompts=("transit-mobility-operator", "transit-mobility-steward"),
         skills=("transit-mobility-operations",),
     ),
@@ -70,5 +126,28 @@ LOCATIONS = (
         "transit_mobility_get_station_information",
         federation_key="station_id",
     ),
+    DataLocation(
+        "transit_traffic_counts",
+        ("TrafficCount",),
+        "TRANSIT_MOBILITY_BASE_URL",
+        "transit_mobility_traffic_counts",
+        federation_key="count_id",
+    ),
+    DataLocation(
+        "transit_planned_road_projects",
+        ("RoadProject",),
+        "TRANSIT_MOBILITY_BASE_URL",
+        "transit_mobility_planned_road_projects",
+        federation_key="project_id",
+    ),
 )
-ROLES = (BusinessRole("steward", tasks=("read-transit-station-feed",)),)
+ROLES = (
+    BusinessRole(
+        "steward",
+        tasks=(
+            "read-transit-station-feed",
+            "read-traffic-counts",
+            "read-planned-road-projects",
+        ),
+    ),
+)

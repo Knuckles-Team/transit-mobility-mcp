@@ -106,3 +106,61 @@ def allowed_feed_url(feed_url: str) -> str:
             f"feed URL {feed_url!r} does not name a station feed path",
         )
     return feed_url
+
+
+@dataclass(frozen=True)
+class Dataset:
+    """One allowlisted open-data table of a traffic family (CONN-TRANSIT-MOBILITY-MCP-R006)."""
+
+    key: str
+    family: str
+    dataset_url: str
+    name: str
+    publisher: str
+    licence: str
+    credit: str
+    timezone: str
+
+
+#: The family names the two traffic operations serve.
+TRAFFIC_COUNTS = "traffic_counts"
+PLANNED_ROAD_PROJECTS = "planned_road_projects"
+
+#: Two keyless open-data tables, read through the Socrata SODA resource API.
+#: The table is the parameter guard for the traffic operations: a
+#: ``source_url`` outside it never reaches the HTTP client.
+DATASETS: tuple[Dataset, ...] = (
+    Dataset(
+        key="nyc-automated-traffic-volume",
+        family=TRAFFIC_COUNTS,
+        dataset_url="https://data.cityofnewyork.us/resource/7ym2-wayt.json",
+        name="Automated Traffic Volume Counts",
+        publisher="New York City Department of Transportation",
+        licence="NYC Open Data terms of use",
+        credit="Automated Traffic Volume Counts, NYC Open Data",
+        timezone="America/New_York",
+    ),
+    Dataset(
+        key="nysdot-stip",
+        family=PLANNED_ROAD_PROJECTS,
+        dataset_url="https://data.ny.gov/resource/ygg4-74a7.json",
+        name="Statewide Transportation Improvement Plan",
+        publisher="New York State Department of Transportation",
+        licence="NY open data terms of use",
+        credit="Statewide Transportation Improvement Plan, New York State Department of Transportation",
+        timezone="America/New_York",
+    ),
+)
+
+DATASETS_BY_URL = {dataset.dataset_url: dataset for dataset in DATASETS}
+
+
+def dataset_or_refuse(source_url: str, family: str) -> Dataset:
+    """The allowlisted dataset of a family a ``source_url`` names, or a typed refusal."""
+    dataset = DATASETS_BY_URL.get(source_url)
+    if dataset is None or dataset.family != family:
+        raise RefusalError(
+            "UNKNOWN_SOURCE",
+            f"source_url {source_url!r} is not an allowlisted {family} dataset",
+        )
+    return dataset

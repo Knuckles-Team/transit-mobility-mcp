@@ -31,4 +31,4 @@ this repository copies none of them.
 ## Row test entries
 
 - `CONN-TRANSIT-MOBILITY-MCP-R005`: `tests/test_scion_0_16.py::test_the_scion_sdk_0_16_line_is_served` — parses pyproject.toml, asserts every scion-sdk requirement holds >=0.16.0,<0.17, reads uv.lock for a resolved 0.16.x scion-sdk, and imports the SDK RefusalError the served refusals ride on.
-- `CONN-TRANSIT-MOBILITY-MCP-R006`: `tests/test_api_client.py::test_traffic_operations_call_their_endpoints` (planned): each traffic operation calls its endpoint and a source outside the allowlisted-systems table refuses before any request.
+- `CONN-TRANSIT-MOBILITY-MCP-R006`: `tests/test_api_client.py::test_traffic_operations_call_their_endpoints`: each traffic operation calls its endpoint and a source outside the allowlisted-systems table refuses before any request.
