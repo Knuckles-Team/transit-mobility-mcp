@@ -74,3 +74,4 @@ Reviewer: independent reviewer agent
 - R-4: The contract declares `FEED_OUTSIDE_ALLOWLIST` only on the station status tool, yet `Api._read_feed` guards both tools. Closed by: decided D-6
 - R-5: `spec.md` and `requirements.md` named `scion_sdk.geospatial.resolve_ontology_class`; the installed scion-sdk has no such module. The text now cites the live-feed convention only. Closed by: CONN-TRANSIT-MOBILITY-MCP-R002
 R-6: The cited cross-repo rows `MEDULLA-GEOSPATIAL-*` and `SCION-SOURCE-INGEST-*` are absent from the local medulla and scion-sdk spec trees, and the installed scion-sdk has no `geospatial` module. Closed by: decided D-4
+- The hosting rule and the digest reference implementation are owned in pipelines (PIPE-PAGES-R071): CONN-TRANSIT-MOBILITY-MCP-R007 and CONN-TRANSIT-MOBILITY-MCP-R008 consume them by reference; this connector commits the scene sources, the digest record and the README embed.

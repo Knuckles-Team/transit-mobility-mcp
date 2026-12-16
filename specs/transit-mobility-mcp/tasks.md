@@ -10,3 +10,5 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. One task pe
 - [x] T004 [US3] CONN-TRANSIT-MOBILITY-MCP-R004 The ethics boundary: stations, never people.
 - [x] T005 [US1] CONN-TRANSIT-MOBILITY-MCP-R005 Serve the scion-sdk 0.16 line: move the pin, relock, and bind the test.
 - [x] T006 [US1] CONN-TRANSIT-MOBILITY-MCP-R006 Add the traffic count and planned road project operations, their contracts, sources and ontology classes.
+- [ ] T007 [US1] CONN-TRANSIT-MOBILITY-MCP-R007 Commit the narration source (docs/video/script.json + scene.json) and the scene content digest record.
+- [ ] T008 [US1] CONN-TRANSIT-MOBILITY-MCP-R008 Bind the contract test, embed the video by release asset URL in README.md and keep the digest record in step with the sources.
