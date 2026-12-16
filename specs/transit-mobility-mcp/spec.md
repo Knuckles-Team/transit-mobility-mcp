@@ -122,3 +122,5 @@ connector's records with the records of at least two other fleet connectors.
 - OWL: traffic counts and station status records are `core:Observation` records with the same place link
 - SHACL: every traffic count names its road segment and a count window
 - UQL: SELECT ?c ?s WHERE { ?c a core:Observation ; core:observedAt ?pl . ?s a core:Observation ; core:observedAt ?pl }
+
+Cross-repo ID: PIPE-PAGES-R071 (pipelines' video hosting rule — the release-asset publication of CONN-TRANSIT-MOBILITY-MCP-R008; it resolves against pipelines' main when its hosting PR merges).

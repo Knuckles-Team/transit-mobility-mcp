@@ -6,6 +6,9 @@
 
 > MCP connector for operator GBFS bikeshare feeds.
 
+**Narrated overview:** [watch the video (about a minute)](https://github.com/Knuckles-Team/transit-mobility-mcp/releases/download/video-0.1.0/final.mp4) ·
+[poster frame](https://github.com/Knuckles-Team/transit-mobility-mcp/releases/download/video-0.1.0/poster.png)
+
 ## Overview
 
 The SDK serves everything over MCP: tools, prompts, skills, ontology resources and the read-only systems catalog (`connector://systems`).
